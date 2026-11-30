@@ -15,8 +15,18 @@ const REQUIRED_ENV_KEYS = [
 const channelEventCache = new Map();
 
 const SUBMISSION_FORMAT_MESSAGE = [
+  '**Drop proof format**',
+  '```',
+  '<tile title>',
+  '<item name>',
+  '```',
   '**KC proof format**',
-  'Provide at least one of task name or monster name. You can include both. Minor typos and distinctive partial names are accepted.',
+  '```',
+  '<tile title>',
+  'Starting KC: 1234',
+  '```',
+  'Use `Ending KC: 1256` for ending proof. Include exactly one image attachment.',
+  'Labelled formats still work. Add a monster name when the tile has more than one eligible monster.',
   '```',
   'Task name on Board: <tile title>',
   'Monster being Killed: <monster name>',
@@ -29,7 +39,7 @@ const SUBMISSION_FORMAT_MESSAGE = [
   'Starting or Ending: Starting',
   'Starting Kill Count: 1234',
   '```',
-  '**Drop proof format**',
+  '**Labelled drop format**',
   'A monster name can replace the task name when it identifies one configured drop task.',
   '```',
   'Task name on Board: <tile title>',
@@ -83,7 +93,7 @@ function setConfiguredIntakeUrl(url) {
 
 function parseSubmissionBody(content) {
   const lines = content
-    .split(/\r?\n/)
+    .split(/\r\n|\r|\n/)
     .map(line => line.trim())
     .filter(Boolean);
 
@@ -95,61 +105,78 @@ function parseSubmissionBody(content) {
     taskName: null,
   };
 
+  const unlabelled = [];
+  const assign = (field, value) => {
+    if (result[field] !== null && result[field] !== value) return false;
+    result[field] = value;
+    return true;
+  };
+  const invalid = () => ({ ...result, invalid: true });
+
   for (const line of lines) {
     const separatorIndex = line.indexOf(':');
-    if (separatorIndex === -1) continue;
+    if (separatorIndex === -1) {
+      unlabelled.push(line);
+      continue;
+    }
 
     const label = normalizeLabel(line.slice(0, separatorIndex));
     const value = line.slice(separatorIndex + 1).replace(/^[\s*_`]+|[\s*_`]+$/g, '').trim();
-    if (!value) continue;
 
     if (/^(?:task(?: name)?(?: on (?:the )?board)?|tile(?: name)?|board task)$/.test(label)) {
-      result.taskName = value;
+      if (!value || !assign('taskName', value)) return invalid();
       continue;
     }
 
     if (/^(?:monster(?: being killed| name)?|boss(?: name)?)$/.test(label)) {
-      result.monsterName = value;
+      if (!value || !assign('monsterName', value)) return invalid();
       continue;
     }
 
     if (/^(?:item(?: dropped| name)?|drop(?: name)?)$/.test(label)) {
-      result.itemDropped = value;
+      if (!value || !assign('itemDropped', value)) return invalid();
       continue;
     }
 
     if (/^(?:starting or ending|start or end|phase)$/.test(label)) {
       const phaseValue = normalizeLabel(value);
       const normalizedValue = { start: 'starting', end: 'ending' }[phaseValue] ?? phaseValue;
-      if (normalizedValue === 'starting' || normalizedValue === 'ending') {
-        result.phase = normalizedValue;
-      }
+      if (normalizedValue !== 'starting' && normalizedValue !== 'ending') return invalid();
+      if (!assign('phase', normalizedValue)) return invalid();
       continue;
     }
 
     if (/^(?:(?:starting|ending|start|end) )?(?:kill count|kc)$/.test(label)) {
-      const parsed = Number.parseInt(value.replace(/[^0-9]/g, ''), 10);
-      if (Number.isFinite(parsed)) {
-        result.kcValue = parsed;
-        if (!result.phase && /^(?:ending|end) /.test(label)) {
-          result.phase = 'ending';
-        }
-        if (!result.phase && /^(?:starting|start) /.test(label)) {
-          result.phase = 'starting';
-        }
-      }
+      if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value)) return invalid();
+      const parsed = Number(value.replaceAll(',', ''));
+      if (!Number.isSafeInteger(parsed) || !assign('kcValue', parsed)) return invalid();
+      if (/^(?:ending|end) /.test(label) && !assign('phase', 'ending')) return invalid();
+      if (/^(?:starting|start) /.test(label) && !assign('phase', 'starting')) return invalid();
+      continue;
     }
+    unlabelled.push(line);
   }
 
+  const hasKc = result.phase !== null || result.kcValue !== null;
+  if (hasKc && result.itemDropped) return invalid();
+  const hasLabelledIdentity = Boolean(result.taskName || result.monsterName);
+  const hasLabelledProof = hasKc || Boolean(result.itemDropped);
+  if (!(hasLabelledIdentity && hasLabelledProof)) {
+    if (!result.taskName && (!result.monsterName || unlabelled.length === 2)) {
+      result.taskName = unlabelled.shift() ?? null;
+    }
+    if (!hasKc && !result.itemDropped) result.itemDropped = unlabelled.shift() ?? null;
+    if (unlabelled.length) return invalid();
+  }
   return result;
 }
 
 function isKcSubmission(parsed) {
-  return !!(parsed.taskName || parsed.monsterName) && !!parsed.phase && parsed.kcValue !== null;
+  return !parsed.invalid && !!(parsed.taskName || parsed.monsterName) && !!parsed.phase && parsed.kcValue !== null;
 }
 
 function isDropSubmission(parsed) {
-  return !!(parsed.taskName || parsed.monsterName) && !!parsed.itemDropped;
+  return !parsed.invalid && !!(parsed.taskName || parsed.monsterName) && !!parsed.itemDropped;
 }
 
 function loadSubmissionConfig(env = process.env) {
@@ -315,7 +342,7 @@ async function handleSubmissionMessage(message, config) {
   const parsed = parseSubmissionBody(message.content);
   const isKc = isKcSubmission(parsed);
   const isDrop = isDropSubmission(parsed);
-  if (imageAttachments.length === 0 && !(isKc !== isDrop)) return;
+  if (message.attachments.size === 0 && !(isKc !== isDrop)) return;
 
   let eventId;
   try {
@@ -328,11 +355,13 @@ async function handleSubmissionMessage(message, config) {
   if (!eventId) return;
 
   if ((!isKc && !isDrop) || (isKc && isDrop)) {
-    await message.reply(buildResubmitMessage('Your submission is missing one or more required fields.'));
+    await message.reply(buildResubmitMessage(parsed.invalid
+      ? 'Your submission contains conflicting fields or an invalid value.'
+      : 'Your submission is missing one or more required fields.'));
     return;
   }
 
-  if (imageAttachments.length !== 1) {
+  if (message.attachments.size !== 1 || imageAttachments.length !== 1) {
     await message.reply(buildResubmitMessage('Your submission must include exactly one image attachment showing the KC or drop proof.'));
     return;
   }

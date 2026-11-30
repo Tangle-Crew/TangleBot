@@ -683,7 +683,21 @@ Set all four or none. Setting only some stops the bot at startup.
 <details>
 <summary><strong>How it works</strong></summary>
 
-A channel is a submission channel if `event_discord_channels` has a row with its `channel_id` and `channel_kind = submission` (cached for a minute). In those channels, a message with an image or any proof field is treated as a submission; other chatter is ignored.
+A channel is a submission channel if `event_discord_channels` has a row with its `channel_id` and `channel_kind = submission` (cached for a minute). Attach exactly one proof image. Use the tile title on the first line and the item or KC on the second line.
+
+```text
+Smash n poke
+Earthbound Tecpatl
+```
+
+```text
+Smash n poke
+Starting KC: 1234
+```
+
+Use `Ending KC: 1256` for ending proof. The labelled formats below still work, including both tile and monster labels when a tile has more than one eligible monster.
+
+For an event with Discord moderation enabled, new messages in the dedicated Review channel include Approve and Deny controls for manual, drop, and KC proofs. Approve starting KC before approving its ending proof. Discord reviewers must have a verified Discord login linked to an event manager account. The bot uses the existing submission configuration.
 
 KC format (`Monster being Killed` is optional):
 

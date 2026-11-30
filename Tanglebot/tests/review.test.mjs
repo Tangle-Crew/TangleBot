@@ -213,6 +213,35 @@ test('parser accepts phase aliases, partial names, and either identifier', () =>
   assert.equal(isKcSubmission(parseSubmissionBody('KC: 12')), false);
 });
 
+test('parser accepts compact and mixed proofs and rejects ambiguous values', () => {
+  const { parseSubmissionBody, isKcSubmission, isDropSubmission } = load('utils/submissionIntake.js');
+  for (const body of [
+    "Smash n poke: Arena\r\n\r\nEarthbound Tecpatl",
+    'Smash n poke: Arena\nItem Dropped: Earthbound Tecpatl',
+    'Task Name: Smash n poke: Arena\nEarthbound Tecpatl',
+  ]) {
+    const parsed = parseSubmissionBody(body);
+    assert.equal(isDropSubmission(parsed), true);
+    assert.equal(parsed.taskName, 'Smash n poke: Arena');
+    assert.equal(parsed.itemDropped, 'Earthbound Tecpatl');
+  }
+  for (const label of ['Starting KC', 'START KILL COUNT', 'ending kc', 'End Kill Count']) {
+    const parsed = parseSubmissionBody(`Smash n poke\n${label}: 1,234`);
+    assert.equal(isKcSubmission(parsed), true);
+    assert.equal(parsed.kcValue, 1234);
+    assert.equal(parsed.phase, label.toLowerCase().startsWith('start') ? 'starting' : 'ending');
+  }
+  for (const fields of [
+    'Starting KC: -123', 'Starting KC: 12abc34', 'Starting KC: 12.5', 'Starting KC: 1,23',
+    'Starting KC: 123\nEnding KC: 123', 'Starting KC: 123\nPhase: End',
+    'Item: One\nItem: Two', 'Task: One\nTask: Two\nItem: Three', 'One\nTwo\nThree',
+  ]) {
+    const parsed = parseSubmissionBody(`Smash n poke\n${fields}`);
+    assert.equal(isKcSubmission(parsed), false, fields);
+    assert.equal(isDropSubmission(parsed), false, fields);
+  }
+});
+
 test('ordinary text chat never routes or replies, even with submission labels', async () => {
   let requests = 0;
   const { handleSubmissionMessage } = load('utils/submissionIntake.js', { http: {
