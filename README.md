@@ -832,6 +832,7 @@ Each feature's variables are listed in its section above. These are the base one
 | Variable | Description |
 |---|---|
 | `DATABASE_URL` | `postgres://<user>:<password>@<host>:5432/<database>`. In Docker Compose the host is the database service's name, e.g. `postgres://tanglebot:<password>@tanglebot-db:5432/tanglebot`. Required for `/donationhighscore`, `/pethighscore` and `/refreshboards`. |
+| `LOG_RETENTION_DAYS` | Optional. Days of log files to keep in `data/logs/`, including today (default 14, `0` keeps everything, `-1` turns the log files off). |
 | `COMMAND_LOG_RETENTION_DAYS` | Optional. Days of command log to keep (default 365, `0` keeps everything). |
 | `MEMBER_SYNC_INTERVAL_MINUTES` | Optional. Minutes between automatic Wise Old Man syncs (default 60, `0` for manual only). Needs `WOM_GROUP_ID`. |
 | `DB_HEALTH_CHECK_SECONDS` | Optional. Seconds between [database health checks](#database) (default 60, `0` turns the checks and their alerts off). |
@@ -1084,6 +1085,8 @@ The bot registers its slash commands with your server each time it starts. `npm 
 To run with Docker instead, use `docker compose up -d --build` from the repo root. It reads `Tanglebot/.env` and keeps `Tanglebot/data/` between restarts.
 
 `Tanglebot/data/` holds small state files (the database itself lives in PostgreSQL): leaderboard message IDs, open LFG groups, the LFG start post ID, honeypot test mode, the intake URL override, the last accepted submission, and the scheduled weekly announcements. With `DATABASE_URL` set, most of them are also kept in the database, so losing the folder doesn't lose them (see [Database](#database)).
+
+**Log files:** everything the running bot logs to the console is also saved to `Tanglebot/data/logs/`, one file per day (`bot-YYYY-MM-DD.log`), with the time, its offset from UTC and the level on each entry. Restarts add to the same day's file. The last `LOG_RETENTION_DAYS` days are kept, including today (default 14, `0` keeps everything); the bot deletes older files at startup and on its first entry of a new day. The value must be a whole number; anything else, such as `1,000`, means 14, and values over 36500 are treated as 36500. If an old file can't be deleted, logging carries on and a `[FileLog]` warning names it. Days and times follow the bot's clock, which is UTC in Docker. The console and `docker logs` output is unchanged. The files also record crashes, Node warnings, Discord connection warnings, errors, disconnects, reconnects and rate limits (lines marked `[Discord]`), the output of `npm run deploy`, and the result of every health check (`[Healthcheck]`, one a minute in Docker). A Discord client error, such as one from an event handler that fails without catching it, is logged and the bot keeps running. Tokens in Discord interaction and webhook URLs are written as `[redacted]` in the files (not in the console). Other logged details, including message text in a failed Discord request, are kept as printed, so share log files with care. The log files are not copied to the database. Set `LOG_RETENTION_DAYS=-1` to turn them off: nothing more is written, files already there are left, and the console output is unchanged. A changed value applies when the bot restarts. With Docker, run `docker compose up -d`, which recreates the container; `docker compose restart` doesn't reread `.env`.
 
 ---
 
