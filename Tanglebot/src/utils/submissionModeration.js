@@ -16,9 +16,9 @@ const SELF_REVIEW_ERROR = 'You cannot approve or reject your own submissions whi
 
 async function completeDropTile(interaction, config, completionId) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  let applied;
+  let result;
   try {
-    const response = await http.post(`${config.supabaseUrl}/rest/v1/rpc/complete_discord_drop_tile`, {
+    const response = await http.post(`${config.supabaseUrl}/rest/v1/rpc/complete_discord_drop_tile_with_details`, {
       _completion_id: completionId,
       _discord_id: interaction.user.id,
       _guild_id: interaction.guildId,
@@ -29,8 +29,10 @@ async function completeDropTile(interaction, config, completionId) {
         'Content-Type': 'application/json' },
       timeout: 10000,
     });
-    applied = response.data;
-    if (typeof applied !== 'boolean') throw new Error('Unexpected completion result');
+    [result] = Array.isArray(response.data) ? response.data : [];
+    if (typeof result?.applied !== 'boolean' || typeof result.team_name !== 'string' || typeof result.tile_title !== 'string') {
+      throw new Error('Unexpected completion result');
+    }
   } catch (error) {
     const { code, message } = error.response?.data ?? {};
     console.warn('[Submission] Drop tile completion failed', {
@@ -45,12 +47,21 @@ async function completeDropTile(interaction, config, completionId) {
     return;
   }
 
-  await interaction.editReply(applied ? 'Tile completed for this team.' : 'This team already completed the tile.');
+  await interaction.editReply(result.applied ? 'Tile completed for this team.' : 'This team already completed the tile.');
+  const fields = [
+    { name: 'Tile', value: result.tile_title.trim().slice(0, 256) || 'Unknown tile', inline: true },
+    { name: 'Team', value: result.team_name.trim().slice(0, 256) || 'Unknown team', inline: true },
+  ];
+  if (Number.isFinite(result.points_awarded)) {
+    fields.push({ name: 'Points Awarded', value: String(result.points_awarded), inline: true });
+  }
   try {
     await interaction.message.edit({
+      content: null,
+      embeds: [{ title: 'Tile Completed', color: SUCCESS_COLOR, fields }],
       components: [{
         type: 1,
-        components: [{ type: 2, style: 3, label: 'Complete', custom_id: interaction.customId, disabled: true }],
+        components: [{ type: 2, style: 3, label: 'Completed', custom_id: interaction.customId, disabled: true }],
       }],
       allowedMentions: { parse: [] },
     });
