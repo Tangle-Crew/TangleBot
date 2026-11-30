@@ -301,7 +301,7 @@ Creates a forum post where members can join a group for an activity, with a role
 
 Members and Coordinators/Owners can use every button. Each person can have 2 open groups (Coordinators are exempt), and starting a group for an activity that already has an open group with space shows a **Join the existing one** / **Create anyway** choice.
 
-Groups survive restarts: each change is saved to `Tanglebot/data/lfg-groups.json`, and on startup the bot restores them and restarts their timers from that moment. A group that was closing gets a fresh 1-minute countdown with **Cancel Disband**, an empty one a fresh 15 minutes, and a spot held for the queue is offered again. If the save file doesn't have a group, the bot rebuilds it from its post in the forum; posts it can't read get their buttons removed, and the admin log lists both.
+Groups survive restarts: each change is saved to `Tanglebot/data/state/lfg-groups.json`, and on startup the bot restores them and restarts their timers from that moment. A group that was closing gets a fresh 1-minute countdown with **Cancel Disband**, an empty one a fresh 15 minutes, and a spot held for the queue is offered again. If the save file doesn't have a group, the bot rebuilds it from its post in the forum; posts it can't read get their buttons removed, and the admin log lists both.
 
 </details>
 
@@ -366,7 +366,7 @@ The command requires **Manage Roles**, replies privately with an update/error su
 | `showintakeurl` | Shows the KC intake URL in use (Manage Server) |
 | `setintakeurl` | Overrides the intake URL without a restart (Manage Server) |
 
-`format` and `last` reply publicly unless `private` is set. The URL subcommands always reply privately. The override is saved in `Tanglebot/data/` and takes precedence over `SUPABASE_DISCORD_KC_INTAKE_URL`.
+`format` and `last` reply publicly unless `private` is set. The URL subcommands always reply privately. The override is saved in `Tanglebot/data/state/` and takes precedence over `SUPABASE_DISCORD_KC_INTAKE_URL`.
 
 `last` only has something to show once [KC and Drop Proof Intake](#kc-and-drop-proof-intake) has accepted a submission.
 
@@ -546,7 +546,7 @@ Announcements over 2,000 characters are sent as **2 messages** back to back, spl
 3. Each send is reported to the admin log with links to the messages, noting any winners shown without a ping and headings without an emoji, or with the error and what was already posted if it fails.
 4. A post sends **once**. Scheduled posts survive restarts. If the bot was down at the send time, it sends as soon as it's back, with a "sending late" alert. If a send was interrupted, the rest is sent 15 minutes later, without repeating what was already posted.
 
-This feature's WOM calls run one at a time to stay inside WOM's rate limit: one competition takes about 8 calls, roughly 30 seconds without `WOM_API_KEY`. Drafts and scheduled posts are kept in `data/weeklyannounce.json`, which the Docker setup already keeps between restarts.
+This feature's WOM calls run one at a time to stay inside WOM's rate limit: one competition takes about 8 calls, roughly 30 seconds without `WOM_API_KEY`. Drafts and scheduled posts are kept in `data/state/weeklyannounce.json`, which the Docker setup already keeps between restarts.
 
 </details>
 
@@ -593,8 +593,8 @@ Lists every member of the WOM group who has been inactive or gained less than a 
    - Update reloads the lists from WOM with the same options, editing the messages in place, and keeps each list on the same page. If a list empties or gains members, the whole list is posted again in its place so the lists stay in order under the header.
    - Refresh WOM runs WOM's update all, so every member is re-checked on the hiscores, and privately says how many were queued and when the list will update, as a local time with a live countdown (e.g. "at 3:05 PM (in 5 minutes)"). When it's done, that message changes to say it finished. Update all covers the whole group, so only one refresh runs at a time: if someone presses Refresh during the wait, on any list, they're told privately who started it and when it finishes, and they're DMed too when it's done. After 5 minutes (the same wait as the competition reminder) it reloads the newest list in place and DMs everyone waiting a link to it. Anyone with DMs closed is pinged in the admin log channel instead. A bot restart during the wait cancels the reload and the message. Only shown when `WOM_GROUP_VERIFICATION_CODE` is set.
    - When another feature runs update all (the [competition ending reminder](#-weeklycomp--discord-event--wise-old-man-competitions)), the newest list also reloads on its own 5 minutes later, so that one update all serves both. The header then shows the time with "auto refreshed" (the export says what triggered it). Refresh presses during that wait join it, as above.
-   - Exports are privately sent as an Excel file (`.xlsx`) that also opens in Google Sheets. A list's own Export has just that list, named `stale-members-export-<date>_<time>-inactive.xlsx` or `-low-xp.xlsx`; Export all has every list with members, a tab each, named `stale-members-export-<date>_<time>.xlsx` (UTC; a second export in the same second gets `_2`). Each tab starts with which list it is, when the data was checked and by whom, who exported it and when, and the options, then lists each member's name, rank, status (inactive, close with the date they reach the window, or active but under `minxp`), XP gained, dates and notes. A copy is saved in `data/stalemembers-exports/`, keeping the newest 5.
-9. Running the command again deletes the previous list's messages once the new one is posted, so only one shows. The newest list's message IDs are saved in `data/stalemembers.json`, so this still works after a restart. If two runs finish at the same time, the later list is kept.
+   - Exports are privately sent as an Excel file (`.xlsx`) that also opens in Google Sheets. A list's own Export has just that list, named `stale-members-export-<date>_<time>-inactive.xlsx` or `-low-xp.xlsx`; Export all has every list with members, a tab each, named `stale-members-export-<date>_<time>.xlsx` (UTC; a second export in the same second gets `_2`). Each tab starts with which list it is, when the data was checked and by whom, who exported it and when, and the options, then lists each member's name, rank, status (inactive, close with the date they reach the window, or active but under `minxp`), XP gained, dates and notes. A copy is saved in `data/exports/`, keeping the newest 5 from this command.
+9. Running the command again deletes the previous list's messages once the new one is posted, so only one shows. The newest list's message IDs are saved in `data/state/stalemembers.json`, so this still works after a restart. If two runs finish at the same time, the later list is kept.
 10. Lists are kept in memory until the bot restarts. After that, Prev, Next and Export say the list has expired and to press Update (Export all also gives the command to copy and run again, e.g. `/stalemembers time:6 minxp:250k ignore:Owner, Templar`), and Update reloads the lists from the options stored on its button.
 11. If WOM can't be reached, the "thinking" message is removed and the error is shown only to whoever ran the command.
 
@@ -617,7 +617,7 @@ The report is always posted in the admin log; run from any other channel, you ge
 - **🔇 No activity recorded:** joined after tracking started, so the bot has been watching since they joined.
 - **❔ Joined before tracking:** shown as **No messages or commands found** once a backfill has finished (voice before tracking is unknown), and **Unknown** until then.
 
-Rows show the name, join date and days in the server, and mark 🔁 rejoined (more than one join in the bot's member history) and 📜 rules not accepted. The header has **🔄 Update** and **📄 Export all**; each list has **◀ Prev**, **Next ▶** and **📄 Export**. Any Templar can use them. Exports are private `.xlsx` files, and a copy is saved in `data/quietmembers-exports/` (the newest 5 are kept). A new report replaces the previous one. If one of its list messages is deleted, Update posts the report again. After a restart, pages and exports say the list has expired; Update still works. If Discord returns less than 90% of the member list, no report is posted.
+Rows show the name, join date and days in the server, and mark 🔁 rejoined (more than one join in the bot's member history) and 📜 rules not accepted. The header has **🔄 Update** and **📄 Export all**; each list has **◀ Prev**, **Next ▶** and **📄 Export**. Any Templar can use them. Exports are private `.xlsx` files, and a copy is saved in `data/exports/` (the newest 5 from this command are kept). A new report replaces the previous one. If one of its list messages is deleted, Update posts the report again. After a restart, pages and exports say the list has expired; Update still works. If Discord returns less than 90% of the member list, no report is posted.
 
 <details>
 <summary><strong>What counts as activity</strong></summary>
@@ -808,7 +808,7 @@ Setup:
 2. Give the bot **View Channel**, **Send Messages**, **Embed Links** and **Read Message History** there.
 3. Set `ADMIN_COMMANDS_CHANNEL_ID` to the channel's ID. Leave it unset to turn the post off.
 
-The roles are named by `OWNER_ROLE_ID`, `TEMPLAR_ROLE_ID` and `COORDINATOR_ROLE_ID`. If the channel changes or a message is deleted, the bot reposts the whole post. The message IDs are kept in `data/admin-commands-post.json`.
+The roles are named by `OWNER_ROLE_ID`, `TEMPLAR_ROLE_ID` and `COORDINATOR_ROLE_ID`. If the channel changes or a message is deleted, the bot reposts the whole post. The message IDs are kept in `data/state/admin-commands-post.json`.
 
 ### Adding a new command
 
@@ -926,7 +926,7 @@ While the bot runs, it checks the database every `DB_HEALTH_CHECK_SECONDS` (defa
 - **Reminders:** while it stays down, one "Database still unreachable" reminder every `DB_HEALTH_REMINDER_MINUTES` (default 60, `0` for none).
 - **Recovery:** on the first good check after an alert, a green "Database reachable again" embed with how long it was down. If it recovers before the alert, nothing is sent.
 - **Sooner checks:** when a command fails with a connection error, or the pool reports a lost connection, the bot checks straight away (at most once every 10 seconds) instead of waiting for the next check. The alert still needs the failures in a row.
-- **Startup alert:** if the database can't be reached when the bot starts, or a migration file fails, the bot posts "Bot did not start" with the reason to the admin log (through Discord's API, without logging in), then exits as before. Docker restarts it, so this is sent at most once an hour; the last send time is kept in `data/startup-alert.json`.
+- **Startup alert:** if the database can't be reached when the bot starts, a migration file fails, or a state file can't be moved into `data/state/` (with or without a database), the bot posts "Bot did not start" with the reason to the admin log (through Discord's API, without logging in), then exits as before. Docker restarts it, so this is sent at most once an hour; the last send time is kept in `data/startup-alert.json`.
 - **Docker health:** each check writes `data/health.json`. The image's `HEALTHCHECK` runs `node src/healthcheck.js` every 60 seconds, which fails when that file is older than 3 check intervals or says the database is down, so `docker ps` shows the bot as `healthy` or `unhealthy`. With `DB_HEALTH_CHECK_SECONDS=0` it always passes.
 
 A bot process that has died, or hangs, can't post anything. The Docker health status covers that: point Uptime Kuma, or whatever monitors the host, at the container's health to be told about it.
@@ -968,7 +968,7 @@ select a.rsn, e.old_value, e.new_value, e.occurred_at from member_events e join 
 <details>
 <summary><strong>State files (a copy in the database)</strong></summary>
 
-Some of the bot's small state lives in files in `Tanglebot/data/`. With `DATABASE_URL` set, these files are also kept in the `bot_state` table (the key is the file name, the value is its JSON), so a lost or wiped `data/` folder doesn't lose them:
+Some of the bot's small state lives in files in `Tanglebot/data/state/`. With `DATABASE_URL` set, these files are also kept in the `bot_state` table (the key is the file name, the value is its JSON), so a lost or wiped `data/` folder doesn't lose them:
 
 - the leaderboard message IDs (`pethighscores_message.json`, `donationhighscores_message.json`), the `/stalemembers` and `/quietmembers` list message IDs, activity tracking and backfill progress (`member-activity.json`), the LFG start post ID, the open LFG groups (`lfg-groups.json`), the scheduled weekly announcements (`weeklyannounce.json`), the honeypot test mode, the intake URL override and the last accepted submission.
 
@@ -981,6 +981,10 @@ select key, updated_at, value from bot_state order by key;
 ```
 
 The intake URL override is stored too, so treat database backups as sensitive.
+
+**Upgrading from a version that kept these files directly in `data/`:** the bot moves them into `data/state/` at startup, after the database migrations. Exports from `data/stalemembers-exports/` and `data/quietmembers-exports/` move into `data/exports/`, and an old folder is removed once empty. Nothing is overwritten. If a state file can't be moved, the bot logs why, alerts the admin log and doesn't start. If a state file is in both places, the one modified last is used and the other is kept in `data/state/` as `*.superseded` (with the database, its saved value is still the one used, except for the weekly announcements). An export that can't be moved stays where it is, with a warning, and is tried again at the next start.
+
+For this upgrade, stop the old bot before starting the new one. The two read the weekly announcements from different places, so running both at once could send one twice. With Docker Compose: `docker compose build <service>`, `docker compose stop <service>`, back up `data/`, then `docker compose up -d <service>`. To go back to the older version, stop the bot and move the files in `data/state/` (not the `*.superseded` ones) back into `data/` before starting it.
 
 </details>
 
@@ -1084,7 +1088,7 @@ The bot registers its slash commands with your server each time it starts. `npm 
 
 To run with Docker instead, use `docker compose up -d --build` from the repo root. It reads `Tanglebot/.env` and keeps `Tanglebot/data/` between restarts.
 
-`Tanglebot/data/` holds small state files (the database itself lives in PostgreSQL): leaderboard message IDs, open LFG groups, the LFG start post ID, honeypot test mode, the intake URL override, the last accepted submission, and the scheduled weekly announcements. With `DATABASE_URL` set, most of them are also kept in the database, so losing the folder doesn't lose them (see [Database](#database)).
+`Tanglebot/data/` is where the bot keeps its files (the database itself lives in PostgreSQL): `state/` (small state files), `exports/` (saved spreadsheet exports), `logs/`, `health.json`, `startup-alert.json`, `lfg-history.jsonl` and, only without `DATABASE_URL`, the command log (`command-log.jsonl`). The state files hold the leaderboard, `/stalemembers`, `/quietmembers` and admin commands post message IDs, open LFG groups, the LFG start post ID, activity tracking and backfill progress, honeypot test mode, the intake URL override, the last accepted submission, and the scheduled weekly announcements. With `DATABASE_URL` set, the state files are also kept in the database, so losing the folder doesn't lose them (see [Database](#database)). The other files are only in `data/`.
 
 **Log files:** everything the running bot logs to the console is also saved to `Tanglebot/data/logs/`, one file per day (`bot-YYYY-MM-DD.log`), with the time, its offset from UTC and the level on each entry. Restarts add to the same day's file. The last `LOG_RETENTION_DAYS` days are kept, including today (default 14, `0` keeps everything); the bot deletes older files at startup and on its first entry of a new day. The value must be a whole number; anything else, such as `1,000`, means 14, and values over 36500 are treated as 36500. If an old file can't be deleted, logging carries on and a `[FileLog]` warning names it. Days and times follow the bot's clock, which is UTC in Docker. The console and `docker logs` output is unchanged. The files also record crashes, Node warnings, Discord connection warnings, errors, disconnects, reconnects and rate limits (lines marked `[Discord]`), the output of `npm run deploy`, and the result of every health check (`[Healthcheck]`, one a minute in Docker). A Discord client error, such as one from an event handler that fails without catching it, is logged and the bot keeps running. Tokens in Discord interaction and webhook URLs are written as `[redacted]` in the files (not in the console). Other logged details, including message text in a failed Discord request, are kept as printed, so share log files with care. The log files are not copied to the database. Set `LOG_RETENTION_DAYS=-1` to turn them off: nothing more is written, files already there are left, and the console output is unchanged. A changed value applies when the bot restarts. With Docker, run `docker compose up -d`, which recreates the container; `docker compose restart` doesn't reread `.env`.
 

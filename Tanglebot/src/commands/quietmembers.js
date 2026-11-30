@@ -11,7 +11,7 @@ const {
   escapeMarkdown,
 } = require('discord.js');
 const { DEFAULT_EMBED_COLOR } = require('../utils/embedColor');
-const { DATA_DIR, truncate, withFileLock, discordTimestamp, hasAnyRole } = require('../utils/common');
+const { EXPORT_DIR, truncate, withFileLock, discordTimestamp, hasAnyRole } = require('../utils/common');
 const { readState, writeState } = require('../utils/state');
 const { notifyAdminLog } = require('../utils/adminLog');
 const { refuseWithoutRole } = require('../utils/roleCheck');
@@ -28,8 +28,7 @@ const DEFAULT_DAYS = 7;
 const MAX_DAYS = 3650;
 // { list: { header, noActivity, beforeTracking } }, the newest report's message IDs.
 const DATA_FILE = 'quietmembers.json';
-// Every export is also saved here; only the newest few are kept.
-const EXPORT_DIR = path.join(DATA_DIR, 'quietmembers-exports');
+// Every export is also saved in data/exports/; only the newest few of these are kept.
 const EXPORT_PREFIX = 'quiet-members-export-';
 const MAX_SAVED_EXPORTS = 5;
 // Reports kept in memory for the buttons; past this the oldest is dropped, as on a restart.

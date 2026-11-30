@@ -8,11 +8,11 @@ const require = createRequire(import.meta.url);
 Object.assign(process.env, { OWNER_ROLE_ID: 'owner', TEMPLAR_ROLE_ID: 'templar', DATABASE_URL: 'postgres://u:p@host:5432/db' });
 delete process.env.ADMIN_LOG_CHANNEL_ID;
 
-// Test mode is read from a file in data/; read it from a variable instead.
+// Test mode is read from a file in data/state/; read it from a variable instead.
 const common = require('../src/utils/common.js');
 let testModeFile = false;
 const realReadJson = common.readJson;
-common.readJson = name => (name === 'honeypot-runtime-config.json' ? { testMode: testModeFile } : realReadJson(name));
+common.readJson = name => (name.endsWith('honeypot-runtime-config.json') ? { testMode: testModeFile } : realReadJson(name));
 
 const honeypotLog = require('../src/utils/honeypotLog.js');
 const realRecordIncident = honeypotLog.recordIncident;

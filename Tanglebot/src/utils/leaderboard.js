@@ -72,7 +72,7 @@ async function findPreviousLeaderboardMessages(channel, botUserId, isOwnLeaderbo
 //
 // options:
 //   buildEmbeds(entries) -> Embed[]              builds this leaderboard's embeds
-//   dataFile                                     data/ JSON file storing the last-posted message IDs
+//   dataFile                                     data/state/ JSON file storing the last-posted message IDs
 //   logPrefix                                    tag for console logs, e.g. "PetHighscore"
 //   isOwnLeaderboardMessage(firstEmbed) -> bool   identifies this leaderboard's own post during recovery
 //   onDisplayNameChange(entry) -> Promise         (optional) saves a refreshed display name to the database

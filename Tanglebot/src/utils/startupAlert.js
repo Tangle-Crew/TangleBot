@@ -12,6 +12,7 @@ const MIN_GAP_MS = 60 * 60 * 1000;
 // The reason a startup failed, in plain words.
 function startupReason(err) {
   if (/^Migration \S+ failed/.test(err?.message ?? '')) return `a migration file failed. ${err.message}`;
+  if (/^Could not move the state file /.test(err?.message ?? '')) return `a saved state file could not be moved. ${err.message}`;
   return `the database is unreachable. ${describeDbError(err)}`;
 }
 

@@ -4,13 +4,13 @@ const common = require('./common');
 const database = require('./database');
 const { databaseConfigured } = require('./commandAvailability');
 
-// Small pieces of bot state that used to live only in data/*.json. With DATABASE_URL set, each is
-// also kept in the bot_state table, so a lost data volume doesn't lose it:
+// Small pieces of bot state, one JSON file each in data/state/. With DATABASE_URL set, each is
+// also kept in the bot_state table (keyed by file name), so a lost data volume doesn't lose it:
 //   - At startup (hydrateState) the table is loaded into memory. A file that has no row yet is
 //     copied into the table, and a row whose file is missing is written back to disk.
 //   - readState then reads from memory, writeState writes the file as before and the table too.
 // The file is still written on every change, so removing DATABASE_URL (the rollback) finds current
-// files. Without DATABASE_URL both functions are exactly readJson and writeJson.
+// files. Without DATABASE_URL both functions are just readJson and writeJson on data/state/.
 // Files that two bot instances share while one replaces the other (a deploy) are DISK_FIRST: they are
 // always read from the file, as before, so each instance sees the other's changes, and the table is
 // only a copy to restore from (see DATABASE.md).
@@ -38,7 +38,9 @@ const pending = new Set();
 let hydrated = false;
 
 const clone = value => JSON.parse(JSON.stringify(value));
-const fileExists = file => fs.existsSync(path.join(common.DATA_DIR, file));
+// A state file's path inside data/, as readJson and writeJson take it.
+const inStateDir = file => path.join(common.STATE_SUBDIR, file);
+const fileExists = file => fs.existsSync(path.join(common.DATA_DIR, inStateDir(file)));
 
 function upsert(pool, key, value) {
   return pool.query(
@@ -61,11 +63,11 @@ async function hydrateState({ pool = null, files = STATE_FILES } = {}) {
   for (const file of files) {
     if (cache.has(file)) {
       if (!fileExists(file)) {
-        common.writeJson(file, cache.get(file));
+        common.writeJson(inStateDir(file), cache.get(file));
         restored += 1;
       }
     } else if (fileExists(file)) {
-      const value = common.readJson(file);
+      const value = common.readJson(inStateDir(file));
       cache.set(file, clone(value));
       await upsert(p, file, value);
       imported += 1;
@@ -77,13 +79,13 @@ async function hydrateState({ pool = null, files = STATE_FILES } = {}) {
 
 // The saved state for a file ({} if there is none), like readJson.
 function readState(file) {
-  return hydrated && cache.has(file) && !DISK_FIRST_FILES.has(file) ? clone(cache.get(file)) : common.readJson(file);
+  return hydrated && cache.has(file) && !DISK_FIRST_FILES.has(file) ? clone(cache.get(file)) : common.readJson(inStateDir(file));
 }
 
 // Saves state for a file, like writeJson, and also to the table. A table failure is logged only:
 // the file is written first and is still current.
 function writeState(file, value) {
-  common.writeJson(file, value);
+  common.writeJson(inStateDir(file), value);
   if (!hydrated) return;
   cache.set(file, clone(value));
   const job = upsert(database.getPool(), file, value)

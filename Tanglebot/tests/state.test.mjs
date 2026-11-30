@@ -10,10 +10,11 @@ const common = require('../src/utils/common.js');
 const database = require('../src/utils/database.js');
 const state = require('../src/utils/state.js');
 
-// Real files in data/, under names nothing else uses; removed after each test.
+// Real files in data/state/, under names nothing else uses; removed after each test.
 const A = 'zz-test-state-a.json';
 const B = 'zz-test-state-b.json';
-const file = name => path.join(common.DATA_DIR, name);
+const file = name => path.join(common.DATA_DIR, 'state', name);
+fs.mkdirSync(path.dirname(file(A)), { recursive: true });
 const remove = () => { for (const f of [A, B]) fs.rmSync(file(f), { force: true }); };
 
 let savedGetPool;
