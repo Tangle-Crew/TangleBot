@@ -27,7 +27,9 @@ async function runModeration({ action, attachment, image, rpcError, completionAp
       return { post: async (url, body) => {
         requests.push({ url, body });
         if (rpcError) throw rpcError;
-        if (action === 'complete') return { data: completionApplied };
+        if (action === 'complete') {
+          return { data: [{ applied: completionApplied, team_name: 'Team Red', tile_title: 'Boss task', points_awarded: 8 }] };
+        }
         return { data: [{ status, applied: true }] };
       } };
     },
@@ -45,7 +47,7 @@ async function runModeration({ action, attachment, image, rpcError, completionAp
       { toJSON: () => ({ custom_id: `submission:approve:${submissionId}:${cycle}` }) },
       { toJSON: () => ({ url: 'https://events.tanglecrew.group' }) },
     ] }],
-    edit: async values => updates.push(MessagePayload.create(review, values).resolveBody().body),
+    edit: async values => updates.push(JSON.parse(JSON.stringify(MessagePayload.create(review, values).resolveBody().body))),
   };
   await module.exports.handleSubmissionModeration({
     customId: action === 'complete' ? `submission:complete:${submissionId}` : `submission:${action}:${submissionId}:${cycle}`,
@@ -87,15 +89,24 @@ test('approval embeds the proof attachment when the pending embed has no image',
   assert.equal(edit.attachments, undefined);
 });
 
-test('the Complete button submits the message identity and disables itself after a confirmed result', async () => {
+test('the Complete button updates the message with the completed tile, team and points', async () => {
   for (const completionApplied of [true, false]) {
     const { updates, replies, requests } = await runModeration({ action: 'complete', completionApplied });
-    assert.equal(requests[0].url, 'https://supabase.example/rest/v1/rpc/complete_discord_drop_tile');
+    assert.equal(requests[0].url, 'https://supabase.example/rest/v1/rpc/complete_discord_drop_tile_with_details');
     assert.deepEqual({ ...requests[0].body }, {
       _completion_id: submissionId, _discord_id: 'manager', _guild_id: 'server',
       _channel_id: 'review', _message_id: 'review-post',
     });
     assert.match(replies[0], completionApplied ? /Tile completed/ : /already completed/);
+    assert.deepEqual(updates[0].embeds, [{
+      title: 'Tile Completed', color: 0x2e7d32,
+      fields: [
+        { name: 'Tile', value: 'Boss task', inline: true },
+        { name: 'Team', value: 'Team Red', inline: true },
+        { name: 'Points Awarded', value: '8', inline: true },
+      ],
+    }]);
+    assert.equal(updates[0].components[0].components[0].label, 'Completed');
     assert.equal(updates[0].components[0].components[0].disabled, true);
   }
 });
