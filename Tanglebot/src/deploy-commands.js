@@ -1,6 +1,8 @@
 // npm run deploy: registers the slash commands without starting the bot. The bot also does this
 // on every startup.
 require('dotenv').config({ quiet: true });
+// No pruning: the bot alone deletes old logs.
+require('./utils/fileLog').installFileLog({ prune: false });
 const { availableCommands, registerCommands } = require('./handlers/commandHandler');
 
 const missing = ['CLIENT_ID', 'CLAN_ID'].filter(key => !process.env[key]);

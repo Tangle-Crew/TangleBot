@@ -47,8 +47,14 @@ test('not configured is healthy, and a monitor set to 0 is always healthy', () =
 });
 
 test('the script exits 0 when healthy and 1 when not', () => {
-  const env = { ...process.env, DB_HEALTH_CHECK_SECONDS: '60' };
+  const env = { ...process.env, DB_HEALTH_CHECK_SECONDS: '60', LOG_RETENTION_DAYS: '14' };
   const fresh = file('fresh.json', { checkedAt: new Date().toISOString(), database: 'ok' });
   assert.equal(spawnSync(process.execPath, [script, fresh], { env }).status, 0);
   assert.equal(spawnSync(process.execPath, [script, path.join(dir, 'missing.json')], { env }).status, 1);
+
+  // Both results are in the log beside the health file.
+  const logs = path.join(dir, 'logs');
+  const text = fs.readdirSync(logs).map(name => fs.readFileSync(path.join(logs, name), 'utf8')).join('');
+  assert.match(text, /\[INFO\] \[Healthcheck\] healthy: database ok/);
+  assert.match(text, /\[ERROR\] \[Healthcheck\] unhealthy: no health file yet/);
 });

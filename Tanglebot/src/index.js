@@ -1,4 +1,6 @@
 require('dotenv').config({ quiet: true });
+// Installed before the other modules load, so what they log is saved too.
+require('./utils/fileLog').installFileLog();
 const { Client, GatewayIntentBits, Collection, Partials } = require('discord.js');
 const { loadCommands } = require('./handlers/commandHandler');
 const { loadEvents } = require('./handlers/eventHandler');
@@ -6,6 +8,7 @@ const { databaseConfigured } = require('./utils/commandAvailability');
 const { runMigrations } = require('./utils/database');
 const { hydrateState } = require('./utils/state');
 const { sendStartupAlert } = require('./utils/startupAlert');
+const { registerDiscordLog } = require('./utils/discordLog');
 
 const discordBotToken = process.env.DISCORD_BOT_TOKEN || process.env.DISCORD_TOKEN;
 
@@ -27,6 +30,7 @@ const client = new Client({
 });
 
 client.commands = new Collection();
+registerDiscordLog(client);
 
 // Log a missed rejection instead of crashing the bot.
 process.on('unhandledRejection', (err) => {

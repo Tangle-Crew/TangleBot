@@ -1,7 +1,9 @@
 // Docker health check: exits 0 when data/health.json is fresh and the database is not down, else 1.
-// Uses nothing from the rest of the bot. An optional first argument is the file to read.
+// Uses only the file log from the rest of the bot. Each run adds its result to the day's log file,
+// in logs/ beside the health file. An optional first argument is the file to read.
 const fs = require('fs');
 const path = require('path');
+const { createLogWriter } = require('./utils/fileLog');
 
 const DEFAULT_FILE = path.join(__dirname, '..', 'data', 'health.json');
 
@@ -26,8 +28,19 @@ function checkHealth({ file = DEFAULT_FILE, now = Date.now(), intervalSeconds } 
 }
 
 if (require.main === module) {
-  const { ok, reason } = checkHealth({ file: process.argv[2] || DEFAULT_FILE });
-  console.log(`${ok ? 'healthy' : 'unhealthy'}: ${reason}`);
+  // For LOG_RETENTION_DAYS and DB_HEALTH_CHECK_SECONDS when run outside Docker.
+  require('dotenv').config({ quiet: true });
+  const file = process.argv[2] || DEFAULT_FILE;
+  const { ok, reason } = checkHealth({ file });
+  const result = `${ok ? 'healthy' : 'unhealthy'}: ${reason}`;
+  console.log(result);
+  // No pruning: the bot alone deletes old logs.
+  const write = createLogWriter({
+    dir: path.join(path.dirname(file), 'logs'),
+    prune: false,
+    onError: (err) => console.error('Could not write the log file:', err.message),
+  });
+  write(ok ? 'INFO' : 'ERROR', `[Healthcheck] ${result}`);
   process.exit(ok ? 0 : 1);
 }
 

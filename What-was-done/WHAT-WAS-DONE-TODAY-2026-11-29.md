@@ -9,3 +9,11 @@
 
 - Routed submission review buttons and the required denial reason modal through the existing bot interaction handler. The backend validates event management access, Discord identity, and the originating review message before decisions.
 - Manual and drop approvals and denials have an opt-in implementation. KC approvals, durable Discord message retries, and staging verification remain open.
+
+## Daily log files
+
+- The bot now copies its console output to `Tanglebot/data/logs/bot-YYYY-MM-DD.log`, one file per day, and keeps the last 14 days. Crash errors are saved too. Added tests and updated the README.
+- Added `LOG_RETENTION_DAYS` (default 14, 0 keeps everything). The log files now also include health check results, `npm run deploy` output, Node warnings and Discord connection and rate limit events.
+- `LOG_RETENTION_DAYS=-1` turns the log files off. The health check now loads `.env`.
+- Fixed review findings in the log files: a stuck old file no longer stops logging, bad or huge `LOG_RETENTION_DAYS` values no longer delete logs, Discord URL tokens are redacted, `npm run deploy` no longer deletes old logs, and an event discord.js never sends is no longer listened for.
+- After an audit: log entries show the UTC offset, the log tests ignore a shell `LOG_RETENTION_DAYS`, added tests for the Discord logging, and the README covers applying the setting in Docker and Discord client errors.
