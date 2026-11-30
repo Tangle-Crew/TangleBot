@@ -16,7 +16,7 @@ const { GROUP_ROLES, GroupRoleProps } = require('@wise-old-man/utils');
 const { getGroupDetails, getGroupGains, updateAllGroupMembers, womEvents } = require('../utils/wiseOldMan');
 const { DEFAULT_EMBED_COLOR } = require('../utils/embedColor');
 const {
-  DATA_DIR,
+  EXPORT_DIR,
   truncate,
   withFileLock,
   discordTimestamp,
@@ -32,8 +32,7 @@ const ADMIN_LOG_CHANNEL_ID = process.env.ADMIN_LOG_CHANNEL_ID;
 // { list: { header, inactive, lowXp } }, the newest list's message IDs (without any empty list), so
 // the next run can delete it even after a restart.
 const DATA_FILE = 'stalemembers.json';
-// Every export is also saved here; only the newest few are kept.
-const EXPORT_DIR = path.join(DATA_DIR, 'stalemembers-exports');
+// Every export is also saved in data/exports/; only the newest few of these are kept.
 const EXPORT_PREFIX = 'stale-members-export-';
 const MAX_SAVED_EXPORTS = 5;
 // Each list with members is posted as its own message under the header message, in this order.
@@ -654,18 +653,18 @@ function exportFileName(time, section) {
 
 // Saves a copy in EXPORT_DIR, keeping the newest MAX_SAVED_EXPORTS. A same-second name gets "_2" and
 // so on ("_" sorts after ".", so it counts as newer). Returns the name used.
-function saveExport(name, file) {
-  return withFileLock(EXPORT_DIR, async () => {
-    fs.mkdirSync(EXPORT_DIR, { recursive: true });
+function saveExport(name, file, dir = EXPORT_DIR) {
+  return withFileLock(dir, async () => {
+    fs.mkdirSync(dir, { recursive: true });
     let saveAs = name;
-    for (let n = 2; fs.existsSync(path.join(EXPORT_DIR, saveAs)); n++) saveAs = name.replace(/\.xlsx$/, `_${n}.xlsx`);
-    fs.writeFileSync(path.join(EXPORT_DIR, saveAs), file);
-    const old = fs.readdirSync(EXPORT_DIR)
+    for (let n = 2; fs.existsSync(path.join(dir, saveAs)); n++) saveAs = name.replace(/\.xlsx$/, `_${n}.xlsx`);
+    fs.writeFileSync(path.join(dir, saveAs), file);
+    const old = fs.readdirSync(dir)
       .filter(entry => entry.startsWith(EXPORT_PREFIX) && entry.endsWith('.xlsx'))
       .sort()
       .slice(0, -MAX_SAVED_EXPORTS);
     for (const entry of old) {
-      fs.rmSync(path.join(EXPORT_DIR, entry), { force: true });
+      fs.rmSync(path.join(dir, entry), { force: true });
       console.log(`[StaleMembers] Deleted old export ${entry}, keeping the newest ${MAX_SAVED_EXPORTS}.`);
     }
     return saveAs;
@@ -1293,6 +1292,7 @@ module.exports = {
   requiredEnv: ['WOM_GROUP_ID', 'TEMPLAR_ROLE_ID', 'ADMIN_LOG_CHANNEL_ID'],
 
   handleStaleMembersButton,
+  saveExport,
   handleStaleMembersSelect,
 
   data: new SlashCommandBuilder()

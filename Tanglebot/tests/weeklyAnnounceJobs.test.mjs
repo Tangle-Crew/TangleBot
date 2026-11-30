@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-// An in-memory state layer, so the tests never touch data/weeklyannounce.json. The real one mirrors
+// An in-memory state layer, so the tests never touch data/state/weeklyannounce.json. The real one mirrors
 // every writeState to bot_state (see state.test.mjs).
 const files = new Map();
 const writes = [];

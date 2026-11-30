@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 
 const DATA_DIR = path.join(__dirname, '..', '..', 'data');
+const STATE_SUBDIR = 'state'; // in DATA_DIR, for the state files
+const EXPORT_DIR = path.join(DATA_DIR, 'exports');
 
 // A missing or corrupt file reads as {}.
 function readJson(filename) {
@@ -22,7 +24,7 @@ let writeCounter = 0;
 function writeJson(filename, data) {
   const filePath = path.join(DATA_DIR, filename);
   console.log(`[Data] Writing data file: ${filename}`);
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
   // Unique per call, so concurrent writes don't share a temp file.
   const tempPath = `${filePath}.${process.pid}.${++writeCounter}.tmp`;
   try {
@@ -91,6 +93,8 @@ function withTimeout(promise, label, ms) {
 
 module.exports = {
   DATA_DIR,
+  STATE_SUBDIR,
+  EXPORT_DIR,
   readJson,
   writeJson,
   withFileLock,

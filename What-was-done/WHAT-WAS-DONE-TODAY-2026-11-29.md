@@ -17,3 +17,8 @@
 - `LOG_RETENTION_DAYS=-1` turns the log files off. The health check now loads `.env`.
 - Fixed review findings in the log files: a stuck old file no longer stops logging, bad or huge `LOG_RETENTION_DAYS` values no longer delete logs, Discord URL tokens are redacted, `npm run deploy` no longer deletes old logs, and an event discord.js never sends is no longer listened for.
 - After an audit: log entries show the UTC offset, the log tests ignore a shell `LOG_RETENTION_DAYS`, added tests for the Discord logging, and the README covers applying the setting in Docker and Discord client errors.
+
+## Data folder tidy-up
+
+- The state files now live in `data/state/`, and `/stalemembers` and `/quietmembers` save their exports to `data/exports/`. Files in the old places move at startup without overwriting anything. A state file that can't be moved stops startup and alerts the admin log. Added tests and updated the README, DATABASE.md, KNOWN-ISSUES.md and `.env.example`. Not yet deployed; the upgrade needs the old bot stopped first.
+- After a code review: a failed move now puts the current state file back, and the README and two comments were corrected. Added tests for the failed move.

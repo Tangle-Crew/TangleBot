@@ -7,6 +7,7 @@ const { loadEvents } = require('./handlers/eventHandler');
 const { databaseConfigured } = require('./utils/commandAvailability');
 const { runMigrations } = require('./utils/database');
 const { hydrateState } = require('./utils/state');
+const { migrateDataFolder } = require('./utils/dataLayout');
 const { sendStartupAlert } = require('./utils/startupAlert');
 const { registerDiscordLog } = require('./utils/discordLog');
 
@@ -47,6 +48,19 @@ async function main() {
       await sendStartupAlert(err);
       process.exit(1);
     }
+  }
+
+  // Files from older versions move before anything reads them. This is after the migrations, so a
+  // failed one leaves them where the older version looks.
+  try {
+    migrateDataFolder();
+  } catch (err) {
+    console.error(`[Data] Startup stopped: ${err.message}`);
+    await sendStartupAlert(err);
+    process.exit(1);
+  }
+
+  if (databaseConfigured()) {
     // The state files are mirrored in the database. If that fails, they are simply used as files.
     try {
       const { loaded, imported, restored } = await hydrateState();
