@@ -76,6 +76,14 @@ async function handleSubmissionModeration(interaction) {
 
   const original = interaction.message.embeds[0]?.toJSON();
   if (!original) return;
+  // The review notifier uploads the proof under this name. Discord can return
+  // it as an attachment even when the embed in the interaction has no image.
+  const proof = interaction.message.attachments.find(attachment => /^proof\.(?:jpg|png|gif|webp)$/i.test(attachment.name));
+  const imageUrl = proof?.url ?? original.image?.url;
+  const image = imageUrl ? {
+    // Discord refreshes unsigned attachment URLs used as embed images.
+    url: imageUrl.replace(/^(https:\/\/cdn\.discordapp\.com\/attachments\/[^?]+)\?.*$/, '$1'),
+  } : undefined;
   const fields = (original.fields ?? []).filter(field => !['Reviewed by', 'Reviewed at', 'Reason'].includes(field.name));
   if (result.applied) {
     fields.push({ name: 'Reviewed by', value: interaction.user.username });
@@ -94,7 +102,7 @@ async function handleSubmissionModeration(interaction) {
   try {
     await interaction.message.edit({
       embeds: [{ ...original, title: result.status === 'approved' ? 'Submission Approved' : 'Submission Rejected',
-        description: undefined, fields, color: result.status === 'approved' ? 0x22c55e : 0xef4444 }],
+        description: undefined, fields, image, color: result.status === 'approved' ? 0x22c55e : 0xef4444 }],
       components,
       allowedMentions: { parse: [] },
     });
