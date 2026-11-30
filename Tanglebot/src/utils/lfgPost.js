@@ -1,3 +1,4 @@
+const { DEFAULT_EMBED_COLOR } = require('./embedColor');
 const {
   ActionRowBuilder,
   StringSelectMenuBuilder,
@@ -94,7 +95,6 @@ const HISTORY_FILE = 'lfg-history.jsonl';
 // Tests point this elsewhere; read when used.
 const historyDir = () => process.env.LFG_HISTORY_DIR || DATA_DIR;
 // Embed color for the finished-group log line (not an alert).
-const GROUP_LOG_COLOR = 0x5865f2;
 
 // Groups are saved here and restored on startup (see restoreLfgGroups).
 const GROUPS_DATA_FILE = 'lfg-groups.json';
@@ -1037,11 +1037,11 @@ const RENAME_WAIT_MS = 10 * 1000;
 async function postGroupLog(client, text) {
   const logChannelId = process.env.LFG_LOG_CHANNEL_ID;
   if (!logChannelId) {
-    return notifyAdminLog(client, '📁 LFG Group Closed', text, [], GROUP_LOG_COLOR);
+    return notifyAdminLog(client, '📁 LFG Group Closed', text, [], DEFAULT_EMBED_COLOR);
   }
   try {
     const channel = await client.channels.fetch(logChannelId);
-    const embed = new EmbedBuilder().setTitle('📁 LFG Group Closed').setDescription(text).setColor(GROUP_LOG_COLOR).setTimestamp();
+    const embed = new EmbedBuilder().setTitle('📁 LFG Group Closed').setDescription(text).setColor(DEFAULT_EMBED_COLOR).setTimestamp();
     await channel.send({ embeds: [embed] });
   } catch (err) {
     console.error('[LFG] Could not post to LFG_LOG_CHANNEL_ID:', err.message);

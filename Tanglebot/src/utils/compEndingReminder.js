@@ -1,3 +1,4 @@
+const { ALERT_COLOR } = require('./embedColor');
 const { EmbedBuilder } = require('discord.js');
 const {
   getAllGroupCompetitions,
@@ -38,7 +39,6 @@ const HISTORY_PAGE_SIZE = 100;
 const HISTORY_MAX_PAGES = 5;
 
 const REMINDER_TITLE_PREFIX = '⏰ WOM Competition';
-const REMINDER_COLOR = 0xe67e22;
 const MAX_EMBED_FIELDS = 25;
 const PER_COMP_TOP = 3;
 const COMBINED_TOP = 5;
@@ -162,7 +162,7 @@ function reminderContent(count, scheduled) {
 function buildReminderEmbed(results, updateStatus, scheduled) {
   const endsAtList = [...new Set(results.map(r => discordTimestamp(r.competition.endsAt, 'R')))];
   const embed = new EmbedBuilder()
-    .setColor(REMINDER_COLOR)
+    .setColor(ALERT_COLOR)
     .setTitle(`${REMINDER_TITLE_PREFIX}${results.length === 1 ? '' : 's'} Ending Soon`)
     .setDescription(truncate(
       `${results.length === 1 ? 'This competition ends' : `These ${results.length} competitions end`} ${endsAtList.join(' / ')}` +

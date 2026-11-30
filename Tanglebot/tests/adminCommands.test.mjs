@@ -162,17 +162,18 @@ test('the start page links to the real message ids after posting', async () => {
   delete process.env.ADMIN_COMMANDS_CHANNEL_ID;
 });
 
-test('role headers mention the role and use its colour; nothing pings', () => {
+test('role headers mention the role and use the standard embed color without pinging', () => {
+  const { DEFAULT_EMBED_COLOR } = require('../src/utils/embedColor.js');
   const roles = new Map([['333', { color: 0x00aa88 }], ['222', { color: 0 }]]);
   const payloads = post.buildAdminPayloads(fakeClient(real, roles));
   const coordinator = { embeds: payloads[0].embeds.filter(e => e.toJSON().title === '📋 Coordinator commands') };
   assert.equal(coordinator.embeds[0].toJSON().description, '<@&333>');
-  assert.equal(coordinator.embeds[0].toJSON().color, 0x00aa88);
+  assert.equal(coordinator.embeds[0].toJSON().color, DEFAULT_EMBED_COLOR);
   const coordinatorCommand = payloads.find(p => p.embeds.at(-1).toJSON().footer?.text.startsWith('Coordinator'));
-  for (const e of coordinatorCommand.embeds) assert.equal(e.toJSON().color, 0x00aa88);
+  for (const e of coordinatorCommand.embeds) assert.equal(e.toJSON().color, DEFAULT_EMBED_COLOR);
   const templar = { embeds: payloads[0].embeds.filter(e => e.toJSON().title === '📋 Templar commands') };
   assert.equal(templar.embeds[0].toJSON().description, '<@&222>');
-  assert.equal(templar.embeds[0].toJSON().color, require('../src/utils/embedColor.js').DEFAULT_EMBED_COLOR);
+  assert.equal(templar.embeds[0].toJSON().color, DEFAULT_EMBED_COLOR);
   for (const p of payloads) assert.deepEqual(p.allowedMentions, { parse: [] });
 });
 

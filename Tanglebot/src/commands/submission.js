@@ -1,3 +1,4 @@
+const { SUCCESS_COLOR } = require('../utils/embedColor');
 const { EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
 const {
   SUBMISSION_FORMAT_MESSAGE,
@@ -7,8 +8,6 @@ const {
 } = require('../utils/submissionIntake');
 const { discordTimestamp } = require('../utils/common');
 
-const DISCORD_GREEN = 0x1a5c2e;
-const DISCORD_PURPLE = 0x4a235a;
 
 module.exports = {
   // Shown in the admin commands post.
@@ -174,7 +173,7 @@ function buildLastSubmissionEmbed(submission) {
   fields.push({ name: 'Accepted', value: discordTimestamp(submission.acceptedAt, 'R'), inline: true });
 
   const embed = new EmbedBuilder()
-    .setColor(isDrop ? DISCORD_PURPLE : DISCORD_GREEN)
+    .setColor(SUCCESS_COLOR)
     .setTitle(isDrop ? 'Latest Accepted Drop Proof' : 'Latest Accepted KC Proof')
     .addFields(fields)
     .setTimestamp(new Date(submission.acceptedAt));

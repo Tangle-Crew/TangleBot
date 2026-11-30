@@ -17,17 +17,6 @@ const ROLES = [
 // Only these mentions are written as text; none of them ever ping.
 const NO_PINGS = { parse: [] };
 
-function getGuild(client) {
-  return client.guilds?.cache?.get(process.env.CLAN_ID) ?? client.guilds?.cache?.first?.() ?? null;
-}
-
-// The role's colour in the server, or the default when it has none.
-function roleColor(guild, role) {
-  const id = role.roleEnv ? process.env[role.roleEnv] : null;
-  const color = id ? guild?.roles?.cache?.get(id)?.color : 0;
-  return color || DEFAULT_EMBED_COLOR;
-}
-
 function roleLabel(role) {
   const id = role.roleEnv ? process.env[role.roleEnv] : null;
   if (id) return `<@&${id}>`;
@@ -70,7 +59,7 @@ function chunkLinks(links) {
 
 // The start page embed for a role: its command names by category, each linking to its message.
 function buildTierEmbed(tier, urlOf) {
-  const embed = new EmbedBuilder().setTitle(tier.role.title).setDescription(roleLabel(tier.role)).setColor(tier.color);
+  const embed = new EmbedBuilder().setTitle(tier.role.title).setDescription(roleLabel(tier.role)).setColor(DEFAULT_EMBED_COLOR);
   const byCategory = new Map();
   for (const item of tier.items) {
     if (!byCategory.has(item.category)) byCategory.set(item.category, []);
@@ -99,7 +88,6 @@ function buildAdmin(client) {
     return { ...e, role: tier.key, only: e.role === tier.key ? null : e.access };
   });
   const byRole = Object.fromEntries(ROLES.map(r => [r.key, entries.filter(e => e.role === r.key)]));
-  const guild = getGuild(client);
 
   // The start page is one message, so command messages follow it.
   const roles = ROLES.filter(r => byRole[r.key].length);
@@ -107,16 +95,15 @@ function buildAdmin(client) {
   const tiers = [];
   const commandPayloads = [];
   for (const role of roles) {
-    const color = roleColor(guild, role);
     const groups = new Map();
     for (const entry of sortByCategory(byRole[role.key])) {
       if (!groups.has(entry.name)) groups.set(entry.name, []);
       groups.get(entry.name).push(entry);
     }
-    const tier = { role, color, items: [] };
+    const tier = { role, items: [] };
     for (const [name, group] of groups) {
       tier.items.push({ name, group, category: group[0].category, messageIndex: startCount + commandPayloads.length });
-      for (const messageEmbeds of packEmbeds(buildCommandEmbeds(group, { color }))) {
+      for (const messageEmbeds of packEmbeds(buildCommandEmbeds(group))) {
         messageEmbeds[messageEmbeds.length - 1].setFooter({ text: `${role.name} · ${group[0].category}` });
         commandPayloads.push({ embeds: messageEmbeds, allowedMentions: NO_PINGS });
       }

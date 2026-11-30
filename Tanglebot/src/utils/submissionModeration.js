@@ -1,20 +1,78 @@
+const { ALERT_COLOR, SUCCESS_COLOR } = require('./embedColor');
 const { ActionRowBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 const http = require('./http');
 
-const KC_APPROVAL_ERRORS = new Set([
+const REVIEW_VALIDATION_ERRORS = new Set([
   'This ending KC submission has no approved starting KC baseline yet.',
   'The latest approved KC baseline for this player is not a starting submission.',
   'Ending KC cannot be lower than the approved starting KC baseline.',
+  'That team has already completed this tile.',
+  'This team already completed the challenge.',
+  'Daily Challenge event must be active.',
+  'Challenge tile has not been released.',
+  'Completion predates release.',
 ]);
+const SELF_REVIEW_ERROR = 'You cannot approve or reject your own submissions while Approve Own Images is enabled.';
+
+async function completeDropTile(interaction, config, completionId) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  let applied;
+  try {
+    const response = await http.post(`${config.supabaseUrl}/rest/v1/rpc/complete_discord_drop_tile`, {
+      _completion_id: completionId,
+      _discord_id: interaction.user.id,
+      _guild_id: interaction.guildId,
+      _channel_id: interaction.channelId,
+      _message_id: interaction.message.id,
+    }, {
+      headers: { apikey: config.supabaseServiceRoleKey, Authorization: `Bearer ${config.supabaseServiceRoleKey}`,
+        'Content-Type': 'application/json' },
+      timeout: 10000,
+    });
+    applied = response.data;
+    if (typeof applied !== 'boolean') throw new Error('Unexpected completion result');
+  } catch (error) {
+    const { code, message } = error.response?.data ?? {};
+    console.warn('[Submission] Drop tile completion failed', {
+      completionId, httpStatus: error.response?.status, code, errorName: error.name,
+    });
+    const reply = code === '42501'
+      ? 'This completion is unavailable. Check that your Discord account is linked to an event manager and the message is current.'
+      : code === 'P0001' && (message === 'This team no longer meets the drop requirements.' || REVIEW_VALIDATION_ERRORS.has(message))
+        ? message
+        : 'The tile completion could not be confirmed. Check the board or try again.';
+    await interaction.editReply(reply);
+    return;
+  }
+
+  await interaction.editReply(applied ? 'Tile completed for this team.' : 'This team already completed the tile.');
+  try {
+    await interaction.message.edit({
+      components: [{
+        type: 1,
+        components: [{ type: 2, style: 3, label: 'Complete', custom_id: interaction.customId, disabled: true }],
+      }],
+      allowedMentions: { parse: [] },
+    });
+  } catch (error) {
+    console.warn('[Submission] Could not disable completion button', { completionId, errorName: error.name });
+  }
+}
 
 async function handleSubmissionModeration(interaction) {
   const [, action, submissionId, cycle] = /^submission:(approve|reject|deny):([\da-f-]{36}):([\da-f-]{36})$/i
     .exec(interaction.customId) ?? [];
+  const [, completionId] = /^submission:complete:([\da-f-]{36})$/i.exec(interaction.customId) ?? [];
   const config = interaction.client.submissionConfig;
-  if (!submissionId || !config?.enabled || !interaction.inGuild()
+  if ((!submissionId && !completionId) || !config?.enabled || !interaction.inGuild()
     || interaction.applicationId !== interaction.client.application?.id
     || interaction.message?.author?.id !== interaction.client.user?.id) {
     await interaction.reply({ content: 'This review action is unavailable.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  if (completionId) {
+    if (interaction.isButton()) await completeDropTile(interaction, config, completionId);
     return;
   }
 
@@ -40,6 +98,7 @@ async function handleSubmissionModeration(interaction) {
   }
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
+  const reviewLog = { submissionId, reviewMessageId: interaction.message.id, action: action === 'deny' ? 'reject' : 'approve' };
   let result;
   try {
     const response = await http.post(`${config.supabaseUrl}/rest/v1/rpc/moderate_discord_submission`, {
@@ -56,11 +115,22 @@ async function handleSubmissionModeration(interaction) {
         'Content-Type': 'application/json' },
       timeout: 10000,
     });
-    [result] = response.data ?? [];
+    [result] = Array.isArray(response.data) ? response.data : [];
   } catch (error) {
     const { code, message } = error.response?.data ?? {};
-    if (code === 'P0001' && KC_APPROVAL_ERRORS.has(message)) {
+    console.warn('[Submission] Review failed', {
+      ...reviewLog, httpStatus: error.response?.status, code, errorName: error.name,
+    });
+    if (code === '42501' && message === SELF_REVIEW_ERROR) {
+      await interaction.editReply('This event blocks reviewing your own proof. Ask another event manager to review it.');
+      return;
+    }
+    if (code === 'P0001' && REVIEW_VALIDATION_ERRORS.has(message)) {
       await interaction.editReply(message);
+      return;
+    }
+    if (code === 'PGRST202') {
+      await interaction.editReply('The Discord review function is unavailable in Supabase. Ask an administrator to check the deployment.');
       return;
     }
     await interaction.editReply(code === '42501'
@@ -69,9 +139,11 @@ async function handleSubmissionModeration(interaction) {
     return;
   }
   if (!['approved', 'rejected'].includes(result?.status)) {
+    console.warn('[Submission] Review returned no decision', reviewLog);
     await interaction.editReply('Check the authoritative decision on the website.');
     return;
   }
+  console.log('[Submission] Review result', { ...reviewLog, status: result.status, applied: result.applied });
   await interaction.editReply(result.applied ? `Submission ${result.status}.` : `This submission was already ${result.status}.`);
 
   const original = interaction.message.embeds[0]?.toJSON();
@@ -102,7 +174,7 @@ async function handleSubmissionModeration(interaction) {
   try {
     await interaction.message.edit({
       embeds: [{ ...original, title: result.status === 'approved' ? 'Submission Approved' : 'Submission Rejected',
-        description: undefined, fields, image, color: result.status === 'approved' ? 0x22c55e : 0xef4444 }],
+        description: undefined, fields, image, color: result.status === 'approved' ? SUCCESS_COLOR : ALERT_COLOR }],
       components,
       allowedMentions: { parse: [] },
     });

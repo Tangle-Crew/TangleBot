@@ -1,3 +1,4 @@
+const { ALERT_COLOR, DEFAULT_EMBED_COLOR, SUCCESS_COLOR } = require('../utils/embedColor');
 const {
   SlashCommandBuilder,
   EmbedBuilder,
@@ -15,7 +16,6 @@ const { clearStandingsCache } = require('./weeklycompstats');
 const { discordTimestamp } = require('../utils/common');
 
 const TEMPLAR_ROLE_ID = process.env.TEMPLAR_ROLE_ID;
-const DISCORD_GREEN = 0x1a5c2e;
 
 // Metric slots exposed on the command; only the first is required.
 const METRIC_OPTION_NAMES = ['metric', 'metric2', 'metric3', 'metric4'];
@@ -287,7 +287,7 @@ module.exports = {
       : 'one Wise Old Man competition tracking all the metrics combined';
 
     const confirmEmbed = new EmbedBuilder()
-      .setColor(DISCORD_GREEN)
+      .setColor(DEFAULT_EMBED_COLOR)
       .setTitle(`Confirm: ${eventTitle}`)
       .setDescription(
         `**Metric${metrics.length === 1 ? '' : 's'}:** ${metricsLabel}\n` +
@@ -367,7 +367,7 @@ module.exports = {
         '⚠️ /weeklycomp: Discord event failed',
         `${interaction.user} created the WOM competition for **${prefix}** (${metricsLabel}) but the Discord event failed to create: ${err.message}\n${eventTitle}: ${url}`,
         [],
-        0xc0392b
+        ALERT_COLOR
       );
       return;
     }
@@ -375,7 +375,7 @@ module.exports = {
     console.log(`[WeeklyComp] Created event ${event.id} and WOM competition ${competition.id}`);
 
     const embed = new EmbedBuilder()
-      .setColor(DISCORD_GREEN)
+      .setColor(SUCCESS_COLOR)
       .setTitle(`📅 ${eventTitle}`)
       .setDescription(
         `**Metric${metrics.length === 1 ? '' : 's'}:** ${metricsLabel}\n` +
@@ -394,7 +394,7 @@ module.exports = {
       '📅 Event Created',
       `${interaction.user} created **${prefix}** (${metricsLabel}) via /weeklycomp.\n[Discord Event](${event.url})\n[${eventTitle}](${url})`,
       [],
-      DISCORD_GREEN
+      SUCCESS_COLOR
     );
   },
 };

@@ -1,3 +1,4 @@
+const { DEFAULT_EMBED_COLOR } = require('./embedColor');
 const {
   EmbedBuilder,
   ActionRowBuilder,
@@ -194,7 +195,7 @@ function buildMenuEmbed() {
       'Click **Clear All LFG Roles** to remove every LFG role you have in one go.\n\n' +
       '_This message will delete itself in 60 seconds — your roles stay either way._'
     )
-    .setColor(0xc2a24c)
+    .setColor(DEFAULT_EMBED_COLOR)
     .setFooter({ text: 'OSRS Activity Notifications' });
 }
 
