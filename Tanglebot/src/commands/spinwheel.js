@@ -1,3 +1,4 @@
+const { DEFAULT_EMBED_COLOR, SUCCESS_COLOR } = require('../utils/embedColor');
 const { SlashCommandBuilder, EmbedBuilder, AttachmentBuilder } = require('discord.js');
 const { createCanvas } = require('@napi-rs/canvas');
 const GIFEncoder = require('gif-encoder-2');
@@ -6,8 +7,6 @@ const { sleep } = require('../utils/common');
 
 const COORDINATOR_ROLE_ID = process.env.COORDINATOR_ROLE_ID;
 
-const DISCORD_GREEN  = 0x1a5c2e;
-const DISCORD_PURPLE = 0x4a235a;
 
 // GIF timing, used by createSpinGif.
 const SPIN_FRAMES    = 72;
@@ -349,7 +348,7 @@ module.exports = {
 
     // Step 1 — send the spinning wheel GIF (no result yet)
     const spinEmbed = new EmbedBuilder()
-      .setColor(DISCORD_PURPLE)
+      .setColor(DEFAULT_EMBED_COLOR)
       .setTitle(`🎡 ${title}`)
       .setImage('attachment://wheel.gif');
 
@@ -368,7 +367,7 @@ module.exports = {
       .join('\n');
 
     const resultEmbed = new EmbedBuilder()
-      .setColor(DISCORD_GREEN)
+      .setColor(SUCCESS_COLOR)
       .setTitle(`🎡 ${title} — Result`)
       .setImage('attachment://wheel.gif')
       .setDescription(winText)

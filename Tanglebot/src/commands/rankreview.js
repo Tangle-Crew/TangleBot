@@ -1,3 +1,4 @@
+const { DEFAULT_EMBED_COLOR } = require('../utils/embedColor');
 const { EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
 const { callServiceRpc } = require('../utils/clanAccountLink');
 const { logClanError } = require('../utils/clanErrors');
@@ -38,7 +39,7 @@ module.exports = {
       const actionable = (Array.isArray(rows) ? rows : []).filter(row => row.category !== 'no_action');
 
       const embed = new EmbedBuilder()
-        .setColor(0xd4a843)
+        .setColor(DEFAULT_EMBED_COLOR)
         .setTitle('Members requiring rank review this week')
         .setDescription(actionable.length
           ? 'Recommendations are evidence for administrator review only; no ranks are changed automatically.'

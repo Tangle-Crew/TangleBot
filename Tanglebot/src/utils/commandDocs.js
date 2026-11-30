@@ -1,3 +1,4 @@
+const { DEFAULT_EMBED_COLOR } = require('./embedColor');
 const { EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 
 // Option types from Discord's API.
@@ -153,7 +154,7 @@ function formatBlock(entry) {
 }
 
 // A command's blocks go in one embed; a long command continues in a "(cont.)" embed.
-function buildCommandEmbeds(entries, { color } = {}) {
+function buildCommandEmbeds(entries) {
   const byCommand = new Map();
   for (const entry of entries) {
     if (!byCommand.has(entry.name)) byCommand.set(entry.name, []);
@@ -168,9 +169,8 @@ function buildCommandEmbeds(entries, { color } = {}) {
     for (const entry of group) {
       const value = formatBlock(entry);
       if (!embed || embed.data.fields.length >= MAX_FIELDS || used + value.length > MAX_EMBED_CHARS) {
-        embed = new EmbedBuilder().setFields([]);
+        embed = new EmbedBuilder().setColor(DEFAULT_EMBED_COLOR).setFields([]);
         if (!first) embed.setTitle(`/${name} (cont.)`);
-        if (color != null) embed.setColor(color);
         embeds.push(embed);
         first = false;
         used = embed.data.title?.length ?? 0;

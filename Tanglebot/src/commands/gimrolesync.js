@@ -1,3 +1,4 @@
+const { ALERT_COLOR, SUCCESS_COLOR } = require('../utils/embedColor');
 const { EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
 const { callServiceRpc } = require('../utils/clanAccountLink');
 const { reconcileGimRoles } = require('../utils/gimRoleSync');
@@ -26,7 +27,7 @@ module.exports = {
       const { updated, unchanged, failures, unusableRoleIds, unprocessed } = await reconcileGimRoles(interaction.guild, plan);
 
       const embed = new EmbedBuilder()
-        .setColor(failures.length || unusableRoleIds.length || unprocessed ? 0xd4a017 : 0x2e8b57)
+        .setColor(failures.length || unusableRoleIds.length || unprocessed ? ALERT_COLOR : SUCCESS_COLOR)
         .setTitle(failures.length || unusableRoleIds.length || unprocessed ? 'GIM role synchronization needs attention' : 'GIM role synchronization complete')
         .addFields(
           { name: 'Updated members', value: String(updated), inline: true },

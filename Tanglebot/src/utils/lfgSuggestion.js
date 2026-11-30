@@ -1,3 +1,4 @@
+const { DEFAULT_EMBED_COLOR } = require('./embedColor');
 const {
   ActionRowBuilder,
   ButtonBuilder,
@@ -90,6 +91,7 @@ async function handleSuggestModalSubmit(interaction) {
   const ownerRoleId = process.env.OWNER_ROLE_ID;
   const embed = new EmbedBuilder()
     .setTitle('💡 LFG Suggestion')
+    .setColor(DEFAULT_EMBED_COLOR)
     .addFields(
       { name: 'Category', value: category, inline: true },
       { name: 'Suggestion', value: truncate(item, MAX_ITEM_CHARS), inline: true },

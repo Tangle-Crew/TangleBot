@@ -1,3 +1,4 @@
+const { ALERT_COLOR } = require('./embedColor');
 const {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -20,8 +21,6 @@ const DELETE_SCAN_FETCH_LIMIT = 100;
 // Discord's maximum for deleting a banned user's messages.
 const BAN_DELETE_MESSAGE_SECONDS = 7 * 24 * 60 * 60;
 
-const DISCORD_RED = 0xb02020;
-const DISCORD_YELLOW = 0xd4a017;
 
 const CUSTOM_ID_PREFIX = 'hp';
 
@@ -88,7 +87,7 @@ async function clearHoneypotChannel(channel) {
 
 function buildWarningEmbed() {
   return new EmbedBuilder()
-    .setColor(DISCORD_RED)
+    .setColor(ALERT_COLOR)
     .setTitle('⚠️ Do Not Post In This Channel')
     .setDescription(
       'This channel is monitored. Sending **any** message here will result in an ' +
@@ -150,7 +149,7 @@ function buildAdminLogEmbeds({ message, testMode }) {
   const isVoiceChannel = message.channel?.type === ChannelType.GuildVoice;
 
   const embed = new EmbedBuilder()
-    .setColor(DISCORD_RED)
+    .setColor(ALERT_COLOR)
     .setTitle('🍯 Honeypot Triggered')
     .addFields(
       { name: 'User', value: `${message.author} (${message.author.tag})`, inline: true },
@@ -420,8 +419,8 @@ async function handleHoneypotButtonInteraction(interaction) {
 
   const [originalEmbed, ...restEmbeds] = interaction.message.embeds;
   const updatedEmbed = originalEmbed
-    ? EmbedBuilder.from(originalEmbed).addFields(actionField)
-    : new EmbedBuilder().setColor(DISCORD_YELLOW).addFields(actionField);
+    ? EmbedBuilder.from(originalEmbed).setColor(ALERT_COLOR).addFields(actionField)
+    : new EmbedBuilder().setColor(ALERT_COLOR).addFields(actionField);
 
   await interaction.editReply({
     embeds: [updatedEmbed, ...restEmbeds.map(embed => EmbedBuilder.from(embed))],

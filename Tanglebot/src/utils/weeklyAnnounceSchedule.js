@@ -1,3 +1,4 @@
+const { ALERT_COLOR, SUCCESS_COLOR } = require('./embedColor');
 const { AttachmentBuilder, ChannelType, escapeMarkdown } = require('discord.js');
 const { getJob, listPendingJobs, updateJob, buildPost } = require('./weeklyAnnounce');
 const { notifyAdminLog } = require('./adminLog');
@@ -16,9 +17,6 @@ const WINNERS_RETRY_MS = 2 * 60 * 1000;
 const LATE_ALERT_MS = 2 * 60 * 1000;
 // The winners message and announcements ping as written: @everyone/@here, roles and users.
 const POST_MENTIONS = { parse: ['everyone', 'roles', 'users'] };
-const SENT_COLOR = 0x3ba55d;
-const FAILED_COLOR = 0xc0392b;
-const LATE_COLOR = 0xe67e22;
 
 const timers = new Map(); // job ID -> timeout
 
@@ -81,7 +79,7 @@ async function sendJob(client, id) {
         ? `The send due ${discordTimestamp(job.sendAt, 'F')} in <#${job.channelId}> was interrupted. Sending what's left now.`
         : `The bot wasn't running at the send time (${discordTimestamp(job.sendAt, 'F')}), so the post for <#${job.channelId}> is being sent now, ${Math.round(lateMs / 60000)} minutes late.`,
       [],
-      LATE_COLOR
+      ALERT_COLOR
     );
   }
 
@@ -136,7 +134,7 @@ async function sendJob(client, id) {
       problems.length ? '⚠️ Weekly announcement sent with problems' : '📣 Weekly announcement sent',
       truncate(`Posted in <#${job.channelId}> (scheduled by <@${job.acceptedBy}>): ${describeSent(job, channel.guild.id)}.${[...problems, ...notes].map(line => `\n${line}`).join('')}`, 4096),
       [],
-      problems.length ? LATE_COLOR : SENT_COLOR
+      problems.length ? ALERT_COLOR : SUCCESS_COLOR
     );
   } catch (err) {
     console.error(`[WeeklyAnnounce] Job ${id} failed:`, err);
@@ -153,7 +151,7 @@ async function sendJob(client, id) {
         4096
       ),
       [],
-      FAILED_COLOR
+      ALERT_COLOR
     );
   }
 }
