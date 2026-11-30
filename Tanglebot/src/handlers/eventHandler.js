@@ -1,6 +1,7 @@
 const { Events, MessageFlags } = require('discord.js');
 const { syncCommands } = require('./commandHandler');
 const { handleSubmissionMessage, loadSubmissionConfig } = require('../utils/submissionIntake');
+const { handleSubmissionModeration } = require('../utils/submissionModeration');
 const {
   handleHoneypotButtonInteraction,
   handleHoneypotMessage,
@@ -38,6 +39,7 @@ const { restoreWeeklyAnnouncements, stopWeeklyAnnouncements } = require('../util
 // customId prefix -> handler, per interaction kind. The honeypot route has no errorReply, so its
 // failures stay silent.
 const BUTTON_ROUTES = [
+  { prefix: 'submission:', handler: handleSubmissionModeration, errorLabel: '[Submission] Review button error:', errorReply: 'Unable to open that review action.' },
   { prefix: 'hp:', handler: handleHoneypotButtonInteraction, errorLabel: '[Honeypot] Button interaction error:' },
   { prefix: 'roles:', handler: handleRoleMenuButtonInteraction, errorLabel: '[LFG] Role menu button interaction error:', errorReply: 'Something went wrong updating your roles.' },
   { prefix: 'lfgpost:', handler: handleLfgPostButtonInteraction, errorLabel: '[LFG] Post button interaction error:', errorReply: 'Something went wrong creating your LFG post.' },
@@ -56,6 +58,7 @@ const SELECT_ROUTES = [
   { prefix: 'weeklyannounce:', handler: handleWeeklyAnnounceSelect, errorLabel: '[WeeklyAnnounce] Competition picker interaction error:', errorReply: 'Something went wrong updating that weekly announcement.' },
 ];
 const MODAL_ROUTES = [
+  { prefix: 'submission:', handler: handleSubmissionModeration, errorLabel: '[Submission] Review modal error:', errorReply: 'Unable to submit that decision.' },
   { prefix: 'lfgsuggest:', handler: handleSuggestModalSubmit, errorLabel: '[LFG] Suggestion submit error:', errorReply: 'Something went wrong sending your suggestion.' },
   { prefix: 'lfgmanage:', handler: handleLfgManageModalSubmit, errorLabel: '[LFG] Manage modal submit error:', errorReply: 'Something went wrong updating that group.' },
   { prefix: 'lfgpost:', handler: handleLfgPostModalSubmit, errorLabel: '[LFG] Post modal submit error:', errorReply: 'Something went wrong creating your LFG post.' },
