@@ -34,7 +34,7 @@ const entries = docs.describeCommands(real);
 const staff = [...real.values()].filter(c => c.data.toJSON().default_member_permissions != null);
 const subPathOf = e => e.path.slice(e.name.length).trim();
 
-const KNOWN_ACCESS = ['Everyone', 'Owner', 'Templar', 'Coordinator', 'Manage Server', 'Manage Roles'];
+const KNOWN_ACCESS = ['Everyone', 'Owner', 'Templar', 'Coordinator', 'Logs', 'Manage Server', 'Manage Roles'];
 
 test('help.access only uses known role names', () => {
   for (const c of real.values()) {
@@ -111,7 +111,7 @@ test('the post leaves out everyone commands and groups the rest by role', () => 
   for (const name of ['lfg-post', 'lfg-roles', 'link', 'weeklycompstats']) assert.ok(!all.includes(`**/${name}`), name);
   const titles = payloads.flatMap(p => p.embeds.map(e => e.toJSON().title)).filter(t => t?.startsWith('📋'));
   assert.deepEqual(titles, [
-    '📋 Admin commands', '📋 Owner commands', '📋 Templar commands', '📋 Coordinator commands', '📋 Server admin commands',
+    '📋 Admin commands', '📋 Owner commands', '📋 Templar commands', '📋 Coordinator commands', '📋 Logs commands', '📋 Server admin commands',
   ]);
   const embedsOf = payloads[0].embeds.map(e => JSON.stringify(e.toJSON()));
   const ownerStart = embedsOf[1];
@@ -125,7 +125,7 @@ test('the post leaves out everyone commands and groups the rest by role', () => 
 test('every command has its own message, after one start message per role', () => {
   const payloads = post.buildAdminPayloads(fakeClient(real));
   const staffEntries = entries.filter(e => e.role !== 'everyone');
-  const order = ['owner', 'templar', 'coordinator', 'admin'];
+  const order = ['owner', 'templar', 'coordinator', 'logs', 'admin'];
   const lowest = new Map();
   for (const e of staffEntries) lowest.set(e.name, Math.max(lowest.get(e.name) ?? 0, order.indexOf(e.role)));
   const commandMessages = payloads.slice(1);

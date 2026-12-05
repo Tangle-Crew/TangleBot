@@ -6,11 +6,13 @@ const { notifyAdminLog } = require('./adminLog');
 
 const STATE_KEY = 'admin-commands-post.json';
 
-// In display order. Commands of a role are the ones only that role (or above) can use.
+// In display order. Owner, Templar and Coordinator commands can be used by that role or above;
+// Logs is a separate role that none of them include.
 const ROLES = [
   { key: 'owner', name: 'Owner', title: '📋 Owner commands', roleEnv: 'OWNER_ROLE_ID' },
   { key: 'templar', name: 'Templar', title: '📋 Templar commands', roleEnv: 'TEMPLAR_ROLE_ID' },
   { key: 'coordinator', name: 'Coordinator', title: '📋 Coordinator commands', roleEnv: 'COORDINATOR_ROLE_ID' },
+  { key: 'logs', name: 'Logs', title: '📋 Logs commands', roleEnv: 'LOGS_ROLE_ID' },
   { key: 'admin', name: 'Server admins', title: '📋 Server admin commands', note: 'Manage Server / Manage Roles' },
 ];
 
@@ -37,7 +39,7 @@ function buildOverviewEmbed(byRole) {
     'Staff commands the bot has loaded. Click a command to jump to its message. Each command is listed under the lowest role that can use it.',
     '',
     counts,
-    'Owner also holds Templar, and each role above can use the commands of the roles below it. Server admins see every command.',
+    'Owner also holds Templar, and Owner, Templar and Coordinator can each use the commands of the roles after them in that order. Logs is separate from that ladder: only the Logs role can use its commands. Server admins see every command.',
   ];
   return new EmbedBuilder().setTitle('📋 Admin commands').setDescription(lines.join('\n')).setColor(DEFAULT_EMBED_COLOR);
 }

@@ -38,6 +38,7 @@ A Discord bot built for the **Tangle Crew** clan in [Old School RuneScape](https
 | [`/activitybackfill`](#-activitybackfill--past-activity-one-time) | One-time backfill of past activity, off unless switched on | Owner |
 | [`/honeypot`](#honeypot-channel-trap) | Test mode for the honeypot trap | Owner or Templar |
 | [`/dbstatus`](#-dbstatus--database-status) | Database connection, migrations, health monitor and row counts | Owner |
+| [`/logs`](#-logs--recent-bot-logs) | Recent entries from the bot's log files | Logs |
 
 Every staff command needs the role it checks: if that role's ID is unset, the command isn't loaded.
 
@@ -192,6 +193,28 @@ Shows recent command runs from the [command log](#database): who ran each one, t
 | `command` | Only this command, matched from the start, e.g. `donationhighscore` or `pethighscore add` |
 | `status` | Only `ok`, `error` or `denied` runs |
 | `page` | Page number |
+
+---
+
+### 📋 `/logs` — Recent Bot Logs
+
+Shows recent entries from the bot's [log files](#run) (`data/logs/bot-YYYY-MM-DD.log`), privately by default. Only people with the `LOGS_ROLE_ID` role can use it; Owner, Templar and Coordinator can't unless they also have that role. Only loads while `LOGS_ROLE_ID` is set.
+
+| Option | Description |
+|---|---|
+| `time` | Required. How far back, from 1 minute to 24 hours, e.g. `5m`, `1hr`, `1h30m`, `1 hour 30 min` or `90` (a bare number is minutes). Units: `s`, `m`/`min`, `h`/`hr`/`hour`, `d`/`day`. |
+| `level` | `all` (default), `warn` (warnings, errors and crashes) or `error` (errors and crashes) |
+| `export` | `true` always sends the entries as a `.log` file (default `false`) |
+| `healthchecks` | `true` includes the healthy `[Healthcheck]` entries, one a minute in Docker (default `false`). Unhealthy ones are always shown. |
+| `hidden` | `true` (default) shows the reply only to you. `false` posts it in the channel for everyone who can see the channel, so use it only in a staff channel. |
+
+The reply is one message, private unless `hidden:false`: a header with the time range, the number of entries and the filters, then the entries in a code block, each as `HH:MM:SS [LEVEL] text` in the bot's time zone. When they don't fit in one message, or with `export:true`, they come as an attachment (`tanglebot-logs-YYYYMMDD-HHMM.log`) instead, with each entry exactly as in the log file (date, milliseconds and UTC offset included), up to 5 MB; if there are more, the oldest are left out and the header says "oldest entries cut" (a single entry over 5 MB is shortened instead). A window older than the days `LOG_RETENTION_DAYS` keeps starts at the oldest kept day, and the header says so.
+
+Entries are shown exactly as they are in the log files, with nothing redacted apart from the Discord URL tokens the files already leave out, so only give the Logs role to people who may see the bot's settings, and use `hidden:false` with care. With `LOG_RETENTION_DAYS=-1` there are no files, and it says so.
+
+| Variable | Required | Description |
+|---|---|---|
+| `LOGS_ROLE_ID` | Yes | The role that can use the command. The command isn't loaded without it. |
 
 ---
 
@@ -795,12 +818,13 @@ Add these overrides once:
 - **Templar:** `/donationhighscore`, `/pethighscore`, `/refreshboards`, `/stalemembers`, `/quietmembers`, `/weeklyannounce`, `/weeklycomp`, `/honeypot`, `/submission`
 - **Owner:** `/memberdata`, `/dbstatus`, `/activitybackfill` (while it is switched on)
 - **Coordinator:** `/spinwheel`, `/commandlog`, `/profile`, `/history`
+- **Logs:** `/logs`
 
-Owner also holds Templar, so it needs no separate override for the Templar commands. A renamed or new staff command needs its override added once. Admins always see every command.
+Owner also holds Templar, so it needs no separate override for the Templar commands. Logs is a separate role, outside Owner > Templar > Coordinator, so staff who should read the logs need the Logs role too. A renamed or new staff command needs its override added once. Admins always see every command.
 
 ### Admin commands post
 
-The bot keeps a static post in a staff channel that lists every staff command it loaded. It opens with one start page message: an overview, then a section for each role (Owner, Templar, Coordinator, server admins) with just the command names by category, each linking to its own message. After the start page, every command has its own message (so it can be forwarded on its own) with an example and short option descriptions; its footer names the role and category. A command that several roles can use (such as `/pethighscore`) is listed once, under the lowest of them, and a subcommand that needs a higher role (such as `/pethighscore new`) is marked "Access: Owner only". Commands everyone can use are not listed. It is rebuilt on startup and only edits the messages when something changed; each role's start message mentions the role (without pinging) and the role's colour is used throughout.
+The bot keeps a static post in a staff channel that lists every staff command it loaded. It opens with one start page message: an overview, then a section for each role (Owner, Templar, Coordinator, Logs, server admins) with just the command names by category, each linking to its own message. After the start page, every command has its own message (so it can be forwarded on its own) with an example and short option descriptions; its footer names the role and category. A command that several roles can use (such as `/pethighscore`) is listed once, under the lowest of them, and a subcommand that needs a higher role (such as `/pethighscore new`) is marked "Access: Owner only". Commands everyone can use are not listed. It is rebuilt on startup and only edits the messages when something changed; each role's start message mentions the role (without pinging) and the role's colour is used throughout.
 
 Setup:
 
@@ -808,7 +832,7 @@ Setup:
 2. Give the bot **View Channel**, **Send Messages**, **Embed Links** and **Read Message History** there.
 3. Set `ADMIN_COMMANDS_CHANNEL_ID` to the channel's ID. Leave it unset to turn the post off.
 
-The roles are named by `OWNER_ROLE_ID`, `TEMPLAR_ROLE_ID` and `COORDINATOR_ROLE_ID`. If the channel changes or a message is deleted, the bot reposts the whole post. The message IDs are kept in `data/state/admin-commands-post.json`.
+The roles are named by `OWNER_ROLE_ID`, `TEMPLAR_ROLE_ID`, `COORDINATOR_ROLE_ID` and `LOGS_ROLE_ID`. If the channel changes or a message is deleted, the bot reposts the whole post. The message IDs are kept in `data/state/admin-commands-post.json`.
 
 ### Adding a new command
 
@@ -1090,7 +1114,7 @@ To run with Docker instead, use `docker compose up -d --build` from the repo roo
 
 `Tanglebot/data/` is where the bot keeps its files (the database itself lives in PostgreSQL): `state/` (small state files), `exports/` (saved spreadsheet exports), `logs/`, `health.json`, `startup-alert.json`, `lfg-history.jsonl` and, only without `DATABASE_URL`, the command log (`command-log.jsonl`). The state files hold the leaderboard, `/stalemembers`, `/quietmembers` and admin commands post message IDs, open LFG groups, the LFG start post ID, activity tracking and backfill progress, honeypot test mode, the intake URL override, the last accepted submission, and the scheduled weekly announcements. With `DATABASE_URL` set, the state files are also kept in the database, so losing the folder doesn't lose them (see [Database](#database)). The other files are only in `data/`.
 
-**Log files:** everything the running bot logs to the console is also saved to `Tanglebot/data/logs/`, one file per day (`bot-YYYY-MM-DD.log`), with the time, its offset from UTC and the level on each entry. Restarts add to the same day's file. The last `LOG_RETENTION_DAYS` days are kept, including today (default 14, `0` keeps everything); the bot deletes older files at startup and on its first entry of a new day. The value must be a whole number; anything else, such as `1,000`, means 14, and values over 36500 are treated as 36500. If an old file can't be deleted, logging carries on and a `[FileLog]` warning names it. Days and times follow the bot's clock, which is UTC in Docker. The console and `docker logs` output is unchanged. The files also record crashes, Node warnings, Discord connection warnings, errors, disconnects, reconnects and rate limits (lines marked `[Discord]`), the output of `npm run deploy`, and the result of every health check (`[Healthcheck]`, one a minute in Docker). A Discord client error, such as one from an event handler that fails without catching it, is logged and the bot keeps running. Tokens in Discord interaction and webhook URLs are written as `[redacted]` in the files (not in the console). Other logged details, including message text in a failed Discord request, are kept as printed, so share log files with care. The log files are not copied to the database. Set `LOG_RETENTION_DAYS=-1` to turn them off: nothing more is written, files already there are left, and the console output is unchanged. A changed value applies when the bot restarts. With Docker, run `docker compose up -d`, which recreates the container; `docker compose restart` doesn't reread `.env`.
+**Log files:** everything the running bot logs to the console is also saved to `Tanglebot/data/logs/`, one file per day (`bot-YYYY-MM-DD.log`), with the time, its offset from UTC and the level on each entry. Restarts add to the same day's file. The last `LOG_RETENTION_DAYS` days are kept, including today (default 14, `0` keeps everything); the bot deletes older files at startup and on its first entry of a new day. The value must be a whole number; anything else, such as `1,000`, means 14, and values over 36500 are treated as 36500. If an old file can't be deleted, logging carries on and a `[FileLog]` warning names it. Days and times follow the bot's clock, which is UTC in Docker. The console and `docker logs` output is unchanged. The files also record crashes, Node warnings, Discord connection warnings, errors, disconnects, reconnects and rate limits (lines marked `[Discord]`), the output of `npm run deploy`, and the result of every health check (`[Healthcheck]`, one a minute in Docker). A Discord client error, such as one from an event handler that fails without catching it, is logged and the bot keeps running. Tokens in Discord interaction and webhook URLs are written as `[redacted]` in the files (not in the console). A line inside an entry that starts like a new entry (date, time, offset and `[LEVEL]`) is written with one leading space, so it is not read as a separate entry. Other logged details, including message text in a failed Discord request, are kept as printed, so share log files with care. [`/logs`](#-logs--recent-bot-logs) shows recent entries in Discord. The log files are not copied to the database. Set `LOG_RETENTION_DAYS=-1` to turn them off: nothing more is written, files already there are left, and the console output is unchanged. A changed value applies when the bot restarts. With Docker, run `docker compose up -d`, which recreates the container; `docker compose restart` doesn't reread `.env`.
 
 ---
 

@@ -1,0 +1,12 @@
+# Work log · 2026-12-04
+
+- Added the `/logs` staff command for a new Logs role (`LOGS_ROLE_ID`). It privately shows the last 1 minute to 24 hours of the daily log files, filtered by level, with healthy health checks hidden by default. Long results, or `export:true`, come as a `.log` file of up to 5 MB. Added tests and updated the README, `.env.example` and the admin commands post. No database change.
+- `/logs` messages show each entry as `HH:MM:SS [LEVEL] text` to fit more in. The `.log` file keeps the full lines.
+- Added a `hidden` option to `/logs` (default true). `hidden:false` posts the reply in the channel.
+- Fixed review findings in `/logs`: the WOM group verification code and short database passwords are now redacted, only the bot's own secret settings are redacted by value, an entry over 5 MB is shortened instead of giving an empty file, and a window past `LOG_RETENTION_DAYS` says older entries are not kept.
+- `/logs` now takes the secret settings to redact from `.env.example`, which is copied into the Docker image (`DISCORD_TOKEN` is listed there too). Also redacts a database password with invalid percent-encoding and `postgres://` URLs with no user name.
+- `/logs` now replaces the value of every setting in `.env.example` with its name (e.g. `[ADMIN_LOG_CHANNEL_ID]`), not only secrets. Short values, plain numbers and true/false are left so ordinary text isn't mangled.
+- `/logs` redaction now runs the token patterns before naming setting values, so a setting named inside a webhook or `postgres://` URL can't hide a token from them.
+- Removed the `/logs` redaction (`logRedact.js`): only trusted staff have the Logs role, and it was mangling ordinary log text. Entries are now shown as they are in the files. `.env.example` is still copied into the Docker image.
+- Fixed `/logs` review findings: a day file with a very large number of entries no longer fails with "Maximum call stack size exceeded", and a reply Discord rejects (e.g. a missing Attach Files permission) says "Could not send the logs" instead of blaming the log files.
+- More `/logs` review fixes: the `.env.example` note about redaction is gone, early replies that fail now get the `/logs` error message, a logged line that looks like a new entry is indented in the file so `/logs` doesn't show it as a fake entry, the large-file test works in any time zone, and the admin commands post comment says Logs is a separate role. The commit no longer contains a made-up Discord token from a removed test, which GitHub push protection blocked.
