@@ -57,12 +57,13 @@ function resolveAccess(help, subPath, defaultPermissions) {
   return fallbackAccess(defaultPermissions);
 }
 
-// The role group an access name belongs to: owner, templar, coordinator, admin or everyone.
+// The role group an access name belongs to: owner, templar, coordinator, logs, admin or everyone.
 function roleOf(access) {
   switch (String(access).toLowerCase()) {
     case 'owner': return 'owner';
     case 'templar': return 'templar';
     case 'coordinator': return 'coordinator';
+    case 'logs': return 'logs';
     case 'everyone': return 'everyone';
     default: return 'admin';
   }

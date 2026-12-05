@@ -9,6 +9,8 @@ const DEFAULT_KEEP_DAYS = 14;
 const MAX_KEEP_DAYS = 36500;
 // The token that follows the ID in a Discord interaction or webhook URL.
 const URL_TOKEN = /(\/(?:interactions|webhooks)\/\d+\/)[^/\s'"?]+/g;
+// A line inside an entry that starts like a new entry; it is indented so it isn't read as one.
+const ENTRY_LIKE_LINE = /\n(?=\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{2}:\d{2} \[)/g;
 const LOG_FILE = /^bot-(\d{4}-\d{2}-\d{2})\.log$/;
 const LEVELS = { log: 'INFO', info: 'INFO', warn: 'WARN', error: 'ERROR', debug: 'DEBUG' };
 
@@ -64,7 +66,8 @@ function pruneLogs(dir, now) {
   return failures;
 }
 
-// Returns a function that appends one entry to the day's file, with URL tokens redacted. With prune,
+// Returns a function that appends one entry to the day's file, with URL tokens redacted and lines that
+// look like a new entry indented. With prune,
 // old files are deleted when the day changes.
 function createLogWriter({
   dir = LOG_DIR, now = () => new Date(), onError = () => {}, onPruneError = () => {}, prune = true,
@@ -84,7 +87,7 @@ function createLogWriter({
         if (prune) pruneFailures = pruneLogs(dir, date);
         currentDay = day;
       }
-      const entry = `${day} ${timeStamp(date)} [${level}] ${text.replace(URL_TOKEN, '$1[redacted]')}\n`;
+      const entry = `${day} ${timeStamp(date)} [${level}] ${text.replace(URL_TOKEN, '$1[redacted]').replace(ENTRY_LIKE_LINE, '\n ')}\n`;
       // Synchronous, so lines logged just before process.exit() are kept.
       fs.appendFileSync(path.join(dir, `bot-${day}.log`), entry, 'utf8');
       failed = false;
@@ -128,4 +131,4 @@ function installFileLog({ prune = true } = {}) {
   });
 }
 
-module.exports = { installFileLog, createLogWriter };
+module.exports = { installFileLog, createLogWriter, LOG_DIR, retentionDays, dayStamp };
