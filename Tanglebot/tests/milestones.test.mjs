@@ -12,7 +12,7 @@ for (const tier of ['ZENYTE', 'ONYX', 'DRAGONSTONE', 'DIAMOND', 'RUBY']) delete 
 
 const milestones = require('../src/utils/milestones.js');
 const highScoresDb = require('../src/utils/highScoresDb.js');
-const donation = require('../src/commands/donationhighscore.js');
+const donationBoard = require('../src/utils/donationBoard.js');
 const pet = require('../src/commands/pethighscore.js');
 
 const d = iso => new Date(iso);
@@ -145,27 +145,34 @@ function interaction(subcommand, values) {
   };
 }
 
-test('/donationhighscore records a change of tier as a milestone, and nothing when the tier is the same', async () => {
-  highScoresDb.changeDonation = async () => ({ currentAmount: 70_000_000, newAmount: 160_000_000, clamped: false, noDonationsLogged: false });
-  const first = interaction('add', { amount: '90m' });
-  await donation.execute(first.interaction);
+// The guild /bank passes after a donation is recorded or voided.
+const donationGuild = () => ({
+  members: { fetch: async () => ({ roles: { cache: { has: () => false } }, user: { tag: 'snow' } }) },
+  roles: { cache: new Map() },
+});
+
+test('a donation records a change of tier as a milestone, and nothing when the tier is the same', async () => {
+  const change = (before, after) => donationBoard.afterDonationChange({
+    guild: donationGuild(), botUserId: 'bot', discordId: '123456789012345678', before, after, byDiscordId: '999',
+  });
+  const line = await change(70_000_000, 160_000_000);
   assert.equal(recorded.length, 1);
   assert.equal(recorded[0].id, '123456789012345678');
   assert.equal(recorded[0].by, '999');
   assert.deepEqual([recorded[0].list[0].kind, recorded[0].list[0].oldValue, recorded[0].list[0].newValue], ['donation_tier_changed', null, 'Diamond']);
+  assert.match(line, /Diamond/);
 
   recorded = [];
-  highScoresDb.changeDonation = async () => ({ currentAmount: 160_000_000, newAmount: 170_000_000, clamped: false, noDonationsLogged: false });
-  await donation.execute(interaction('add', { amount: '10m' }).interaction);
+  assert.equal(await change(160_000_000, 170_000_000), '');
   assert.deepEqual(recorded, []);
 });
 
-test('a failure to record a milestone never fails the donation command', async () => {
-  highScoresDb.changeDonation = async () => ({ currentAmount: 0, newAmount: 80_000_000, clamped: false, noDonationsLogged: false });
+test('a failure to record a milestone never fails the donation', async () => {
   highScoresDb.recordMilestones = async () => { throw new Error('db down'); };
-  const { interaction: i, replies } = interaction('add', { amount: '80m' });
-  await donation.execute(i);
-  assert.match(replies.at(-1), /Added \*\*80,000,000\*\*/);
+  const line = await donationBoard.afterDonationChange({
+    guild: donationGuild(), botUserId: 'bot', discordId: '1', before: 0, after: 80_000_000, byDiscordId: '999',
+  });
+  assert.match(line, /Ruby/);
 });
 
 test('/pethighscore records becoming a Pet Master', async () => {

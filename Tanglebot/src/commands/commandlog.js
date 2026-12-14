@@ -27,10 +27,10 @@ module.exports = {
   help: {
     category: 'Bot admin',
     access: 'Coordinator',
-    examples: { '': '/commandlog command:donationhighscore add status:error' },
+    examples: { '': '/commandlog command:bank donation status:error' },
     options: {
       user: 'only this person',
-      command: 'only this command, e.g. donationhighscore',
+      command: 'only this command, e.g. bank',
       status: 'ok, error or denied',
       page: 'page number (10 a page)',
     },
@@ -43,7 +43,7 @@ module.exports = {
     .setDefaultMemberPermissions(0)
     .setDescription('Show recent command runs: who ran what, when, and whether it worked')
     .addUserOption(o => o.setName('user').setDescription('Only commands run by this person'))
-    .addStringOption(o => o.setName('command').setDescription('Only this command, e.g. donationhighscore or pethighscore add'))
+    .addStringOption(o => o.setName('command').setDescription('Only this command, e.g. bank or pethighscore add'))
     .addStringOption(o =>
       o
         .setName('status')

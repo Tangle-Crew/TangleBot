@@ -1,6 +1,8 @@
 const database = require('./database');
 const wiseOldMan = require('./wiseOldMan');
 const { sleep } = require('./common');
+const { notifyAdminLog } = require('./adminLog');
+const { databaseConfigured } = require('./commandAvailability');
 
 // Copies the clan's finished WOM competitions and their results into the competitions and
 // competition_results tables. WOM is only read. A competition is saved once it has ended.
@@ -108,4 +110,28 @@ async function competitionStatus(db = database.getPool()) {
   return { competitions: Number(row.competitions), results: Number(row.results), newest: row.newest ? new Date(row.newest) : null };
 }
 
-module.exports = { syncCompetitions, previewCompetitions, competitionStatus, resultsFrom, saveCompetition };
+// Saves newly finished competitions right after a weekly announcement posts, instead of at the next
+// automatic sync. Does nothing without the database or WOM_GROUP_ID, before the first competition
+// sync by hand, or while a sync is running. A failure is logged and noted in the admin log; never
+// throws. Returns the sync's result, or null if it didn't run.
+async function syncAfterAnnouncement(client, { sync = syncCompetitions, status = competitionStatus, notify = notifyAdminLog } = {}) {
+  const groupId = Number(process.env.WOM_GROUP_ID);
+  if (!databaseConfigured() || !groupId) return null;
+  try {
+    if ((await status()).competitions === 0) return null;
+    const saved = await sync({ groupId, limit: 5 });
+    if (saved.competitions) console.log(`[CompetitionSync] Saved ${saved.competitions} finished competition(s) after the weekly announcement`);
+    return saved;
+  } catch (err) {
+    if (err.code === 'SYNC_RUNNING') return null;
+    console.error('[CompetitionSync] Sync after the weekly announcement failed:', err.message);
+    await notify(
+      client,
+      '⚠️ Competition sync after the announcement failed',
+      `Saving the newly finished competitions failed: ${String(err.message).slice(0, 500)}\nThe automatic sync will try again.`
+    );
+    return null;
+  }
+}
+
+module.exports = { syncCompetitions, previewCompetitions, competitionStatus, resultsFrom, saveCompetition, syncAfterAnnouncement };
