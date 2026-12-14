@@ -71,6 +71,28 @@ function formatNumber(n) {
   return Number(n).toLocaleString('en-US');
 }
 
+// Parses a GP amount: "300M", "10.1m", "75,000,000", "250k". With allowNegative, a leading "-" is
+// accepted. Returns a whole number, or null if unreadable.
+function parseGpAmount(raw, { allowNegative = false } = {}) {
+  let input = String(raw ?? '').trim().toUpperCase();
+  let sign = 1;
+  if (allowNegative && input.startsWith('-')) {
+    sign = -1;
+    input = input.slice(1).trim();
+  }
+  // Commas only as thousands separators, so a decimal comma like "1,5m" is rejected, not read as 15m.
+  if (input.includes(',') && !/^\d{1,3}(,\d{3})+(\.\d+)?[KMBT]?$/.test(input)) return null;
+  const str = input.replace(/,/g, '');
+  // At most one decimal point, so typos like "1.2.3m" or "1.500.000" are rejected, not misread.
+  const m = str.match(/^(\d+(?:\.\d+)?)([KMBT]?)$/);
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  if (Number.isNaN(n)) return null;
+  const scale = { K: 1_000, M: 1_000_000, B: 1_000_000_000, T: 1_000_000_000_000 }[m[2]] ?? 1;
+  const value = Math.round(n * scale) * sign;
+  return Object.is(value, -0) ? 0 : value;
+}
+
 // Resolves after ms.
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -104,5 +126,6 @@ module.exports = {
   discordTimestamp,
   withTimeout,
   formatNumber,
+  parseGpAmount,
   sleep,
 };

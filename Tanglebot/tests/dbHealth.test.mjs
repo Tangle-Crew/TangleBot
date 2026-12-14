@@ -39,7 +39,7 @@ test('no alert below the threshold, then exactly one at it', async () => {
   const fields = Object.fromEntries(alert.fields.map(f => [f.name, f.value]));
   assert.match(fields.Error, /Connection refused/);
   assert.equal(fields.Database, '`tanglebot-db:5432/tanglebot`');
-  assert.match(fields['Not working until it is back'], /\/donationhighscore.*\/commandlog.*WOM sync/);
+  assert.match(fields['Not working until it is back'], /\/bank.*\/commandlog.*WOM sync/);
   await tick();
   assert.equal(t.sent.length, 1, 'no second alert straight after');
 });

@@ -100,3 +100,51 @@ test('only one competition sync runs at a time', async () => {
 test('competitionStatus returns Numbers and a date', async () => {
   assert.deepEqual(await comps.competitionStatus(dbWith([]).pool), { competitions: 2, results: 9, newest: d('2026-11-01T00:00:00Z') });
 });
+
+// ── The sync after a weekly announcement ─────────────────────────────────────
+
+async function afterAnnouncement(env, deps) {
+  const saved = { DATABASE_URL: process.env.DATABASE_URL, WOM_GROUP_ID: process.env.WOM_GROUP_ID };
+  Object.assign(process.env, env);
+  for (const [key, value] of Object.entries(env)) if (value === undefined) delete process.env[key];
+  try {
+    return await comps.syncAfterAnnouncement({}, deps);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+const SET_UP = { DATABASE_URL: 'postgres://u:p@host/db', WOM_GROUP_ID: '42' };
+
+test('after an announcement, newly finished competitions are saved, at most 5', async () => {
+  const calls = [];
+  const result = await afterAnnouncement(SET_UP, {
+    status: async () => ({ competitions: 10 }),
+    sync: async args => { calls.push(args); return { competitions: 1, results: 20, remaining: 0 }; },
+    notify: async () => { throw new Error('should not alert'); },
+  });
+  assert.deepEqual(calls, [{ groupId: 42, limit: 5 }]);
+  assert.equal(result.competitions, 1);
+});
+
+test('the sync after an announcement does nothing without setup or before the first sync by hand', async () => {
+  const sync = async () => { throw new Error('should not sync'); };
+  assert.equal(await afterAnnouncement({ ...SET_UP, WOM_GROUP_ID: undefined }, { sync }), null);
+  assert.equal(await afterAnnouncement({ ...SET_UP, DATABASE_URL: undefined }, { sync }), null);
+  assert.equal(await afterAnnouncement(SET_UP, { sync, status: async () => ({ competitions: 0 }) }), null);
+});
+
+test('the sync after an announcement never throws: a running sync is skipped, a failure alerts', async () => {
+  const alerts = [];
+  const notify = async (client, title, text) => { alerts.push([title, text]); };
+  const running = async () => { throw Object.assign(new Error('busy'), { code: 'SYNC_RUNNING' }); };
+  assert.equal(await afterAnnouncement(SET_UP, { status: async () => ({ competitions: 3 }), sync: running, notify }), null);
+  assert.deepEqual(alerts, []);
+
+  const failing = async () => { throw new Error('WOM is down'); };
+  assert.equal(await afterAnnouncement(SET_UP, { status: async () => ({ competitions: 3 }), sync: failing, notify }), null);
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0][1], /WOM is down/);
+});

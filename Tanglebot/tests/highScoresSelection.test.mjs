@@ -5,7 +5,10 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { commandDisabledReason } = require('../src/utils/commandAvailability.js');
 const highScoresDb = require('../src/utils/highScoresDb.js');
-const commandPaths = ['pethighscore', 'donationhighscore', 'refreshboards'].map(n => require.resolve(`../src/commands/${n}.js`));
+const commandPaths = [
+  ...['pethighscore', 'bank', 'refreshboards'].map(n => require.resolve(`../src/commands/${n}.js`)),
+  require.resolve('../src/utils/donationBoard.js'),
+];
 
 const DB_ENV = { DATABASE_URL: 'postgres://u:p@host:5432/db' };
 const ROLE_ENV = { TEMPLAR_ROLE_ID: 'templar', OWNER_ROLE_ID: 'owner' };
@@ -19,7 +22,8 @@ function loadCommands() {
   for (const p of commandPaths) delete require.cache[p];
   return {
     pet: require('../src/commands/pethighscore.js'),
-    donation: require('../src/commands/donationhighscore.js'),
+    bank: require('../src/commands/bank.js'),
+    donation: require('../src/utils/donationBoard.js'),
     refresh: require('../src/commands/refreshboards.js'),
   };
 }
@@ -37,26 +41,26 @@ afterEach(() => {
 });
 
 test('without DATABASE_URL the three commands are disabled', () => {
-  const { pet, donation, refresh } = loadCommands();
-  for (const command of [pet, donation, refresh]) {
+  const { pet, bank, refresh } = loadCommands();
+  for (const command of [pet, bank, refresh]) {
     assert.match(commandDisabledReason(command, { ...CHANNEL_ENV }), /DATABASE_URL/);
     // A blank DATABASE_URL counts as unset.
     assert.match(commandDisabledReason(command, { ...CHANNEL_ENV, DATABASE_URL: '  ' }), /DATABASE_URL/);
   }
 });
 
-test('with DATABASE_URL the commands only need their channel', () => {
-  const { pet, donation, refresh } = loadCommands();
+test('with DATABASE_URL the commands only need their channel, and /bank none', () => {
+  const { pet, bank, refresh } = loadCommands();
   assert.equal(commandDisabledReason(pet, { ...DB_ENV, ...CHANNEL_ENV, ...ROLE_ENV }), null);
-  assert.equal(commandDisabledReason(donation, { ...DB_ENV, ...CHANNEL_ENV, ...ROLE_ENV }), null);
   assert.equal(commandDisabledReason(refresh, { ...DB_ENV, ...ROLE_ENV }), null);
-  assert.match(commandDisabledReason(donation, { ...DB_ENV, ...ROLE_ENV }), /DONATIONS_CHANNEL_ID/);
+  assert.equal(commandDisabledReason(bank, { ...DB_ENV, ...ROLE_ENV }), null);
 });
 
 test('the high score commands do not load without their roles', () => {
-  const { pet, donation, refresh } = loadCommands();
+  const { pet, bank, refresh } = loadCommands();
   const env = { ...DB_ENV, ...CHANNEL_ENV, ...ROLE_ENV };
-  assert.match(commandDisabledReason(donation, { ...env, TEMPLAR_ROLE_ID: '' }), /TEMPLAR_ROLE_ID/);
+  assert.match(commandDisabledReason(bank, { ...env, TEMPLAR_ROLE_ID: '', OWNER_ROLE_ID: '' }), /COORDINATOR_ROLE_ID/);
+  assert.equal(commandDisabledReason(bank, { ...env, TEMPLAR_ROLE_ID: '', OWNER_ROLE_ID: '', COORDINATOR_ROLE_ID: 'c' }), null);
   assert.match(commandDisabledReason(refresh, { ...env, TEMPLAR_ROLE_ID: '' }), /TEMPLAR_ROLE_ID/);
   assert.match(commandDisabledReason(pet, { ...env, TEMPLAR_ROLE_ID: '' }), /TEMPLAR_ROLE_ID/);
   assert.match(commandDisabledReason(pet, { ...env, OWNER_ROLE_ID: '' }), /OWNER_ROLE_ID/);
@@ -100,7 +104,7 @@ test('leaderboard refreshes report "not set up" without a channel or the databas
   assert.equal(await pet.refreshLeaderboard({}), false);
 });
 
-// A Discord interaction good enough for /donationhighscore add.
+// A Discord interaction good enough for the high score commands.
 function donationInteraction(subcommand, amount) {
   const replies = [];
   const member = { displayName: 'Snow', joinedAt: new Date('2024-03-01T00:00:00Z'), roles: { cache: { has: () => false } }, user: { tag: 'snow' } };
@@ -127,34 +131,6 @@ function donationInteraction(subcommand, amount) {
     },
   };
 }
-
-test('/donationhighscore add stores through the database and replies as before', async () => {
-  const calls = [];
-  highScoresDb.changeDonation = async args => {
-    calls.push(args);
-    return { currentAmount: 0, newAmount: 10_000_000, clamped: false, noDonationsLogged: false };
-  };
-  highScoresDb.getDonations = async () => [];
-  highScoresDb.recordMilestones = async () => {};
-  const { donation } = loadCommands();
-  const { interaction, replies } = donationInteraction('add', '10m');
-  await donation.execute(interaction);
-
-  assert.equal(calls.length, 1);
-  assert.deepEqual({ ...calls[0], joinedAt: undefined }, {
-    discordId: '123456789012345678', displayName: 'Snow', joinedAt: undefined,
-    amount: 10_000_000, action: 'add', byDiscordId: '999',
-  });
-  assert.equal(replies.at(-1), "Added **10,000,000** to <@123456789012345678>'s donation total. They now have **10,000,000** GP donated.");
-});
-
-test('/donationhighscore remove on an empty total keeps the old reply', async () => {
-  highScoresDb.changeDonation = async () => ({ currentAmount: 0, newAmount: 0, clamped: false, noDonationsLogged: true });
-  const { donation } = loadCommands();
-  const { interaction, replies } = donationInteraction('remove', '5m');
-  await donation.execute(interaction);
-  assert.equal(replies.at(-1), "<@123456789012345678> doesn't have any donations logged.");
-});
 
 // A Discord interaction good enough for /pethighscore add.
 function petInteraction(subcommand, pet) {

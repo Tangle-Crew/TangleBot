@@ -5,22 +5,31 @@ import { mockPg } from './helpers/mockPg.mjs';
 
 const require = createRequire(import.meta.url);
 const { createStore, MAX_TOTAL_GP } = require('../src/utils/highScoresDb.js');
+const { withTransaction } = require('../src/utils/database.js');
 
 const MEMBER = { discordId: '111111111111111111', displayName: 'Snow', joinedAt: new Date('2024-03-01T12:00:00Z'), byDiscordId: '999' };
+
+// A store whose changeDonation runs applyDonationChange in its own transaction, as /bank does.
+function donationStore(db) {
+  const store = createStore(() => db.pool);
+  store.changeDonation = args => withTransaction(client => store.applyDonationChange(client, args), db.pool);
+  return store;
+}
 
 // A mock where the donations row holds `total` (a bigint, so a string like pg returns).
 function donationDb(total) {
   const db = mockPg(sql => {
     if (/select total_gp from donations/.test(sql)) return { rows: total === null ? [] : [{ total_gp: total }] };
+    if (/insert into donation_log/.test(sql)) return { rows: [{ id: '77' }] };
   });
-  return { ...db, store: createStore(() => db.pool) };
+  return { ...db, store: donationStore(db) };
 }
 
 test('adding a donation upserts the member, updates the total and writes a log row in one transaction', async () => {
   const { store, calls, find } = donationDb('50000000');
   const result = await store.changeDonation({ ...MEMBER, amount: 100000000, action: 'add' });
 
-  assert.deepEqual(result, { currentAmount: 50000000, newAmount: 150000000, clamped: false, noDonationsLogged: false });
+  assert.deepEqual(result, { currentAmount: 50000000, newAmount: 150000000, clamped: false, noDonationsLogged: false, donationLogId: '77' });
   assert.equal(calls[0].sql, 'begin');
   assert.equal(calls.at(-1).sql, 'commit');
   assert.equal(find(/insert into members/).length, 1);
@@ -29,13 +38,14 @@ test('adding a donation upserts the member, updates the total and writes a log r
   const log = find(/insert into donation_log/)[0];
   assert.deepEqual(log.params, [MEMBER.discordId, 100000000, 150000000, '999']);
   assert.match(log.sql, /'command'/);
+  assert.match(log.sql, /returning id/);
 });
 
 test('adding for a member with no donations starts at 0', async () => {
   const db = mockPg(sql => {
     if (/select total_gp from donations/.test(sql)) return { rows: [{ total_gp: '0' }] };
   });
-  const store = createStore(() => db.pool);
+  const store = donationStore(db);
   const result = await store.changeDonation({ ...MEMBER, amount: 5000, action: 'add' });
   assert.equal(result.newAmount, 5000);
   assert.equal(db.find(/insert into donations/).length, 1);
@@ -44,14 +54,14 @@ test('adding for a member with no donations starts at 0', async () => {
 test('removing subtracts and logs a negative change', async () => {
   const { store, find } = donationDb('200');
   const result = await store.changeDonation({ ...MEMBER, amount: 50, action: 'remove' });
-  assert.deepEqual(result, { currentAmount: 200, newAmount: 150, clamped: false, noDonationsLogged: false });
+  assert.deepEqual(result, { currentAmount: 200, newAmount: 150, clamped: false, noDonationsLogged: false, donationLogId: '77' });
   assert.deepEqual(find(/insert into donation_log/)[0].params, [MEMBER.discordId, -50, 150, '999']);
 });
 
 test('removing more than the total clamps at 0 and logs the real change', async () => {
   const { store, find } = donationDb('30');
   const result = await store.changeDonation({ ...MEMBER, amount: 100, action: 'remove' });
-  assert.deepEqual(result, { currentAmount: 30, newAmount: 0, clamped: true, noDonationsLogged: false });
+  assert.deepEqual(result, { currentAmount: 30, newAmount: 0, clamped: true, noDonationsLogged: false, donationLogId: '77' });
   assert.deepEqual(find(/update donations/)[0].params, [MEMBER.discordId, 0]);
   assert.deepEqual(find(/insert into donation_log/)[0].params, [MEMBER.discordId, -30, 0, '999']);
 });
@@ -92,7 +102,7 @@ test('a failed write rolls back and releases the client', async () => {
     if (/select total_gp from donations/.test(sql)) return { rows: [{ total_gp: '10' }] };
     if (/insert into donation_log/.test(sql)) throw new Error('boom');
   });
-  const store = createStore(() => db.pool);
+  const store = donationStore(db);
   await assert.rejects(store.changeDonation({ ...MEMBER, amount: 5, action: 'add' }), /boom/);
   assert.ok(db.calls.some(c => c.sql === 'rollback'));
   assert.ok(!db.calls.some(c => c.sql === 'commit'));

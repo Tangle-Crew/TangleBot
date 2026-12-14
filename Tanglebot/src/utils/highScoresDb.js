@@ -5,6 +5,9 @@ const { formatNumber } = require('./common');
 // Cap on one member's total, so totals stay far inside Number.MAX_SAFE_INTEGER (about 9e15).
 const MAX_TOTAL_GP = 10_000_000_000_000;
 
+// A total that would go over MAX_TOTAL_GP. Its message is shown to the person who ran the command.
+class DonationCapError extends Error {}
+
 // The member's latest server_joined or server_left event (their kind says whether they are in).
 const LAST_STAY_KIND = `(
   select e.kind from member_events e
@@ -74,42 +77,42 @@ function createStore(getDb) {
     return rows.map(r => ({ discordId: r.discord_id, displayName: r.display_name, donated: Number(r.total_gp) }));
   }
 
-  // Adds or removes amount (a positive integer) from a member's total, never going below 0.
-  // action is 'add' or 'remove'. Returns { currentAmount, newAmount, clamped, noDonationsLogged }.
-  async function changeDonation({ discordId, displayName, joinedAt, amount, action, byDiscordId }) {
+  // Adds or removes amount (a positive integer) from a member's total, never going below 0, on client
+  // (inside the caller's transaction). action is 'add' or 'remove'.
+  // Returns { currentAmount, newAmount, clamped, noDonationsLogged, donationLogId }.
+  async function applyDonationChange(client, { discordId, displayName, joinedAt, amount, action, byDiscordId }) {
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Amount must be a positive whole number');
 
-    return transaction(async client => {
-      if (action === 'add') {
-        await touchMember(client, { discordId, displayName, joinedAt });
-        await client.query(
-          'insert into donations (discord_id, total_gp) values ($1, 0) on conflict (discord_id) do nothing',
-          [discordId]
-        );
-      }
-      const found = await client.query('select total_gp from donations where discord_id = $1 for update', [discordId]);
-      const currentAmount = found.rows.length ? Number(found.rows[0].total_gp) : 0;
-
-      if (action === 'remove' && currentAmount === 0) {
-        return { currentAmount, newAmount: currentAmount, clamped: false, noDonationsLogged: true };
-      }
-
-      let newAmount = action === 'add' ? currentAmount + amount : currentAmount - amount;
-      const clamped = newAmount < 0;
-      if (clamped) newAmount = 0;
-      if (newAmount > MAX_TOTAL_GP) {
-        throw new Error(`That would take the total over ${formatNumber(MAX_TOTAL_GP)} GP, which is probably a typo.`);
-      }
-
-      if (action === 'remove') await touchMember(client, { discordId, displayName, joinedAt });
-      await client.query('update donations set total_gp = $2 where discord_id = $1', [discordId, newAmount]);
+    if (action === 'add') {
+      await touchMember(client, { discordId, displayName, joinedAt });
       await client.query(
-        `insert into donation_log (discord_id, change_gp, total_after, by_discord_id, source)
-         values ($1, $2, $3, $4, 'command')`,
-        [discordId, newAmount - currentAmount, newAmount, byDiscordId]
+        'insert into donations (discord_id, total_gp) values ($1, 0) on conflict (discord_id) do nothing',
+        [discordId]
       );
-      return { currentAmount, newAmount, clamped, noDonationsLogged: false };
-    });
+    }
+    const found = await client.query('select total_gp from donations where discord_id = $1 for update', [discordId]);
+    const currentAmount = found.rows.length ? Number(found.rows[0].total_gp) : 0;
+
+    if (action === 'remove' && currentAmount === 0) {
+      return { currentAmount, newAmount: currentAmount, clamped: false, noDonationsLogged: true, donationLogId: null };
+    }
+
+    let newAmount = action === 'add' ? currentAmount + amount : currentAmount - amount;
+    const clamped = newAmount < 0;
+    if (clamped) newAmount = 0;
+    if (newAmount > MAX_TOTAL_GP) {
+      throw new DonationCapError(`That would take the total over ${formatNumber(MAX_TOTAL_GP)} GP, which is probably a typo.`);
+    }
+
+    if (action === 'remove') await touchMember(client, { discordId, displayName, joinedAt });
+    await client.query('update donations set total_gp = $2 where discord_id = $1', [discordId, newAmount]);
+    const log = await client.query(
+      `insert into donation_log (discord_id, change_gp, total_after, by_discord_id, source)
+       values ($1, $2, $3, $4, 'command')
+       returning id`,
+      [discordId, newAmount - currentAmount, newAmount, byDiscordId]
+    );
+    return { currentAmount, newAmount, clamped, noDonationsLogged: false, donationLogId: log.rows[0]?.id ?? null };
   }
 
   // ── Pets ───────────────────────────────────────────────────────────────────
@@ -289,8 +292,9 @@ function createStore(getDb) {
   }
 
   return {
+    touchMember,
     getDonations,
-    changeDonation,
+    applyDonationChange,
     getPetCatalog,
     addPetToCatalog,
     getMemberPets,
@@ -308,6 +312,7 @@ function createStore(getDb) {
 module.exports = {
   createStore,
   MAX_TOTAL_GP,
+  DonationCapError,
   usingDatabase: databaseConfigured,
   ...createStore(() => database.getPool()),
 };
