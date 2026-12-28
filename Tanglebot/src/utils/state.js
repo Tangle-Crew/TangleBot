@@ -28,6 +28,7 @@ const STATE_FILES = [
   'admin-commands-post.json',
   'member-activity.json',
   'quietmembers.json',
+  'checkbook.json',
 ];
 
 // Always read from disk, never from memory.

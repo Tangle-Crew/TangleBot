@@ -23,7 +23,7 @@ A Discord bot built for the **Tangle Crew** clan in [Old School RuneScape](https
 | Command | What it does | Who can use it |
 |---|---|---|
 | [`/spinwheel`](#-spinwheel--prize-wheel) | Animated prize wheel that picks random winners | Coordinator |
-| [`/donationhighscore`](#-donationhighscore--donation-high-scores) | Logs donations, posts the leaderboard, manages tier roles | Templar |
+| [`/bank`](#-bank--clan-bank) | The clan bank: donations, buy-ins, payouts, expenses, event pots and proof; updates the donation leaderboard and tier roles | Coordinator (`adjust`, `void`: Templar) |
 | [`/pethighscore`](#-pethighscore--pet-high-scores) | Logs pets, posts the leaderboard, manages the Pet Master role | Templar (`new`: Owner) |
 | [`/refreshboards`](#-refreshboards--refresh-leaderboards) | Reposts both leaderboards from the database | Templar |
 | [`/lfg-roles`](#-lfg-roles--activity-ping-roles) | Opt in/out of activity ping roles | Everyone |
@@ -72,25 +72,58 @@ Ranges count either way (`5-1` counts down). Labels longer than 16 characters ar
 
 ---
 
-### 💰 `/donationhighscore` — Donation High Scores
+### 🏦 `/bank` — Clan Bank
 
-Tracks each member's total GP donated in PostgreSQL (see [Database](#database)), posts a ranked leaderboard, and assigns stacking donation tier roles (Zenyte / Onyx / Dragonstone / Diamond / Ruby).
+Records every GP movement in or out of the clan bank in PostgreSQL (see [Database](#database)): donations, event buy-ins, other income, payouts, expenses and adjustments. It keeps a running balance, totals for each event pot, and proof images. Donations also go on the donation leaderboard and give the stacking tier roles (Zenyte / Onyx / Dragonstone / Diamond / Ruby). Entries are never edited or deleted: a wrong one is cancelled by a **void**.
 
-| Subcommand | Description |
-|------------|-------------|
-| `add` | Adds an amount to a member's total |
-| `remove` | Subtracts an amount (never below 0) |
+| Subcommand | Description | Who |
+|---|---|---|
+| `donation player amount reason` | A member's donation. Adds to their donation total, updates the leaderboard and tier roles | Coordinator |
+| `buyin player amount pot reason` | A member paying into an open event pot | Coordinator |
+| `payout player amount reason [pot] [competition]` | GP paid to a member: a prize, or a buy-in refund (tag the pot) | Coordinator |
+| `expense amount reason [pot] [paid_to]` | GP the clan spent | Coordinator |
+| `income amount reason [pot] [player]` | Other GP coming in, e.g. a raffle | Coordinator |
+| `adjust amount reason` | The starting balance or a count correction; a leading `-` takes GP off | Owner or Templar |
+| `void id reason` | Cancels a wrong entry with one of the opposite amount. A voided donation comes off the member's total | Owner or Templar |
+| `proof id reason image [image2] [image3]` | Adds proof images to an existing entry | Coordinator |
+| `view id` | One entry with its proof images | Coordinator |
+| `balance` | Balance, GP held in open pots, free balance, and net GP by kind this month and all time | Coordinator |
+| `recent [player] [kind] [pot] [page]` | Entries, newest first, 10 a page; voided ones struck through | Coordinator |
+| `export [from] [to]` | An `.xlsx` with an entries sheet, a pots sheet and an About sheet (who exported it, when, the range). People are listed by Discord ID and current server name. With a range, the pots sheet has only pots with entries in it, totalled for the range. Times in UTC | Coordinator |
+| `pot open name reason` | Opens an event pot, e.g. "Christmas Bingo" | Coordinator |
+| `pot view name` | A pot's collected, paid out, expenses, held, and each member's buy-ins | Coordinator |
+| `pot close name reason` | Closes a pot so nothing new can be tagged to it | Coordinator |
 
-Both take a `player` and an `amount`: a raw number or shorthand like `10k`, `10m`, `10.1m` or `1b`.
+- **Amounts** are a raw number or shorthand like `10k`, `10m`, `1.5b`. A payout or expense is entered as a positive amount and recorded as money out.
+- **Reason** is required on everything that writes, up to 200 characters.
+- **Proof:** the recording subcommands take up to three images (`proof`, `proof2`, `proof3`): PNG, JPEG, WEBP or GIF, up to 8 MB each (so each one fits in a Discord message with its post).
+- **`date`** (`YYYY-MM-DD`, UTC, not in the future) backdates an entry. When it was recorded is kept too.
+- **`pot`** and **`competition`** must be picked from the list; typed text is refused. `pot` lists open pots (`pot view` and `recent`: all pots). `competition` lists the last 5 finished WOM competitions saved by the competition sync, and only those can be picked. A competition is saved right after the weekly announcement posts, or else at the next automatic sync (hourly by default); `/memberdata competitions` saves it straight away.
+- All replies are private.
+
+**Confirmation.** `donation`, `buyin`, `payout`, `expense`, `income`, `adjust`, `void`, `pot open` and `pot close` save nothing straight away. They reply with a preview and **Confirm** / **Cancel** buttons:
+- The preview shows the amount in full next to what was typed (`+10,000,000 GP (you typed 10m)`), the member, pot, reason, date, proof file names, and the balance before and after.
+- A void preview shows the entry it cancels. A pot close preview shows the pot's totals, and if it still holds GP, a warning and a red **Close anyway** button.
+- Only the person who ran the command can press the buttons. A preview expires after 5 minutes or when the bot restarts.
+- Proof images are downloaded only on Confirm.
+- The reply says **Saved #ID** as soon as the entry is saved. The admin log, check book and donation leaderboard are then updated, and a new donation tier is added to the reply when that finishes. If one of those fails, the entry is still saved.
+
+`proof` moves no money and saves straight away. Every write, and every export, is posted to the admin log with who did it (mention, current server name and Discord ID), then the check book channel is updated. Each button press is also in the command log: `bank <subcommand> confirm` (e.g. `bank donation confirm`), with `error` if the save failed and `denied` if the person no longer has the role; `bank <subcommand> cancel`; and `… confirm expired` for a preview that had expired (`bank preview confirm expired` after a restart); a database connection error there starts the database health check straight away. All times are shown as Discord timestamps, in each viewer's time zone and with how long ago it was.
+
+**Starting out:** the bank balance starts at 0, and past donations are not added to it. Run `/bank adjust amount:<current balance> reason:Starting balance` once.
+
+**Base amount:** each member's donation total from before `/bank` stays as it is and is their **base**. Donations through `/bank` are added on top, and a total can never be taken below its base: voiding is only for donations recorded through `/bank`. A wrong base (e.g. a typo in the old command) is fixed by hand in the database; see "Correcting a donation base" in [DATABASE.md](DATABASE.md#operations). The donation and void previews show the split, e.g. `Donation total: 100,000,000 → 150,000,000 GP (base 100,000,000 + 50,000,000 through the bank)`.
 
 <details>
 <summary><strong>Environment variables</strong></summary>
 
 | Variable | Required | Description |
 |---|---|---|
-| `DONATIONS_CHANNEL_ID` | Yes | Channel for the leaderboard. The command isn't loaded without it. |
 | `DATABASE_URL` | Yes | PostgreSQL connection string. See [Database](#database). The command isn't loaded without it. |
-| `TEMPLAR_ROLE_ID` | Yes | The role that can use the command. The command isn't loaded without it. |
+| `OWNER_ROLE_ID`, `TEMPLAR_ROLE_ID`, `COORDINATOR_ROLE_ID` | At least one | The roles that can use it. Coordinator can't `adjust` or `void`. |
+| `CHECKBOOK_CHANNEL_ID` | No | The check book channel (see below). Leave blank to post only to the admin log. |
+| `DONATIONS_CHANNEL_ID` | No | Channel for the donation leaderboard. Leave blank for no leaderboard; donations are still recorded. Its header asks members to reach out to staff, mentioning the Owner, Templar and Coordinator roles that are set. |
+| `CLAN_ID` | With the leaderboard | The server, for refreshing the leaderboard on startup and with `/refreshboards`. |
 | `DONATION_<TIER>_THRESHOLD` | No | GP needed per tier. Defaults: Zenyte 1B, Onyx 600M, Dragonstone 300M, Diamond 150M, Ruby 75M. |
 | `DONATION_<TIER>_ROLE_ID` | No | Role granted at each tier. Leave blank to skip that tier's role. |
 | `DEFAULT_EMBED_COLOR` | No | Embed color (default `006400`). |
@@ -100,15 +133,34 @@ Both take a `player` and an `amount`: a raw number or shorthand like `10k`, `10m
 </details>
 
 <details>
+<summary><strong>The check book channel</strong></summary>
+
+With `CHECKBOOK_CHANNEL_ID` set:
+
+- **Each entry is posted** as an embed: ID, kind, amount (green in, red out), member, pot, reason, who recorded it, when, and the balance after it, with its proof images. Images that don't fit in one message go in replies.
+- **A void** is posted as its own entry, and the original post is struck through. Proof added later is posted as a reply to the entry's post.
+- **One summary message** shows the balance, GP held in open pots, the free balance, each open pot and the last 10 entries. It is edited after every change and on startup. Its ID is kept in `data/state/checkbook.json`. If it is deleted, or the channel changes, the bot posts a new one. Pin it.
+- People can keep writing in the channel; the bot only edits its own messages.
+- If a check book post fails, the entry is still saved, and the failure is noted in the admin log.
+
+Give the bot **View Channel**, **Send Messages**, **Embed Links**, **Attach Files** and **Read Message History** there.
+
+</details>
+
+<details>
 <summary><strong>How it works</strong></summary>
 
-1. In one database transaction: saves the member's current display name, changes their total in the `donations` table (never below 0) and adds a `donation_log` row with the change, the new total and who ran the command.
-2. Clamps `remove` at 0 and says so in the reply.
-3. Grants every tier role the new total qualifies for (a Zenyte donor also keeps Onyx, Dragonstone, Diamond and Ruby) and removes the rest.
-4. Rebuilds the leaderboard: the combined total as the heading, then one line per donor with their highest tier's emoji, **display name** and total. The top donor's line is larger.
-5. Edits the existing leaderboard messages in place. If the stored message IDs are missing, it finds its previous post in the channel's recent history instead of posting a duplicate.
-
-Display names are refreshed from the server on every post. Members who left keep their last stored name.
+1. On Confirm, everything is written in one database transaction, holding a lock so the "balance after" of each entry is exact:
+   - the entry in `clan_transactions`
+   - its proof images in `transaction_proofs` (the bytes themselves, since Discord links expire)
+   - the member in `members`, if new
+2. A donation, in the same transaction, also changes the member's total in `donations` and adds a `donation_log` row; the entry points at it. Voiding a donation takes it off the total the same way, and is refused if it would take the total below the member's base (their total from before `/bank`) or below 0. A donation that would take a total over 10 trillion GP is refused as a typo.
+3. After a donation or a voided donation:
+   - every tier role the new total qualifies for is granted (a Zenyte donor also keeps Onyx, Dragonstone, Diamond and Ruby), and the rest removed
+   - a change of highest tier is recorded as a milestone
+   - the leaderboard is rebuilt: the combined total as the heading, then one line per donor with their highest tier's emoji, **display name** and total, the top donor's line larger
+4. The leaderboard messages are edited in place. If the stored message IDs are missing, the bot finds its previous post in the channel's recent history instead of posting a duplicate. Display names are refreshed from the server on every post; members who left keep their last stored name.
+5. A pot's held amount is everything tagged to it (buy-ins and income in, payouts and expenses out, voids cancelling their entry). Closing a pot only stops new entries: its GP stays in the bank balance.
 
 </details>
 
@@ -148,7 +200,7 @@ Pet slots autocomplete and skip pets picked in another slot. Once `user` is set,
 
 1. Adds or removes every given pet in one database transaction, skipping pets already owned (`add`) or not owned (`remove`) and noting them in the reply. Each pet changed gets a `pet_log` row with who ran the command. Pets show in catalog order (`pets.sort_order`).
 2. Rebuilds the leaderboard sorted by pet count: 🥇🥈🥉 for the top three (ties share a medal), the member's **display name** and count, then a large row of their pet emojis.
-3. Edits the existing leaderboard messages in place, the same way as `/donationhighscore`.
+3. Edits the existing leaderboard messages in place, the same way as the donation leaderboard.
 4. Grants or removes Pet Master when the member's count crosses the threshold.
 
 </details>
@@ -190,7 +242,7 @@ Shows recent command runs from the [command log](#database): who ran each one, t
 | Option | Description |
 |---|---|
 | `user` | Only commands run by this person |
-| `command` | Only this command, matched from the start, e.g. `donationhighscore` or `pethighscore add` |
+| `command` | Only this command, matched from the start, e.g. `bank` or `pethighscore add` |
 | `status` | Only `ok`, `error` or `denied` runs |
 | `page` | Page number |
 
@@ -498,7 +550,7 @@ Standings are fetched at most every 5 minutes and shared between runs; sooner wh
 
 ### 📣 `/weeklyannounce` — Weekly Winners and Announcements
 
-Schedules one post for 5 minutes after the next clan competition ends, so WOM's final totals are in: a **winners** message with the top 3 and a progress chart, then an **announcements** message with up to 5 staff-written announcements. Run `/weeklyannounce setup` once a week; nothing is scheduled until you preview the post and press **Accept**. After **Accept**, the "Weekly announcement scheduled" entry in the admin log has **Preview** (shows the post privately), **Edit** (gives you the draft panel privately; Accept schedules it again) and **Cancel** (unschedules it). Any Templar can press them, until the post starts sending. If you press **Accept** while another post is already scheduled for the same channel (within 24 hours of it, or from the same competition), nothing is scheduled yet: you can **Replace** the earlier post, **Edit the existing one** (this draft is discarded) or go back to the draft. When the target is an announcement channel, the bot publishes each message it sends; if that fails, the admin log says so. Replies privately. **Requires** `TEMPLAR_ROLE_ID`, `WOM_GROUP_ID` and `ADMIN_LOG_CHANNEL_ID`.
+Schedules one post for 5 minutes after the next clan competition ends, so WOM's final totals are in: a **winners** message with the top 3 and a progress chart, then an **announcements** message with up to 5 staff-written announcements. Run `/weeklyannounce setup` once a week; nothing is scheduled until you preview the post and press **Accept**. After **Accept**, the "Weekly announcement scheduled" entry in the admin log has **Preview** (shows the post privately), **Edit** (gives you the draft panel privately; Accept schedules it again) and **Cancel** (unschedules it). Any Templar can press them, until the post starts sending. If you press **Accept** while another post is already scheduled for the same channel (within 24 hours of it, or from the same competition), nothing is scheduled yet: you can **Replace** the earlier post, **Edit the existing one** (this draft is discarded) or go back to the draft. When the target is an announcement channel, the bot publishes each message it sends; if that fails, the admin log says so. Once the post has gone out, the bot saves the newly finished competitions (as the automatic sync does, once `/memberdata competitions` has been run by hand), so they can be picked in `/bank payout` straight away. Replies privately. **Requires** `TEMPLAR_ROLE_ID`, `WOM_GROUP_ID` and `ADMIN_LOG_CHANNEL_ID`.
 
 | Option | Required | Description |
 |--------|----------|-------------|
@@ -815,9 +867,9 @@ Role-based visibility is set by a server admin in **Server Settings > Integratio
 
 Add these overrides once:
 
-- **Templar:** `/donationhighscore`, `/pethighscore`, `/refreshboards`, `/stalemembers`, `/quietmembers`, `/weeklyannounce`, `/weeklycomp`, `/honeypot`, `/submission`
+- **Templar:** `/pethighscore`, `/refreshboards`, `/stalemembers`, `/quietmembers`, `/weeklyannounce`, `/weeklycomp`, `/honeypot`, `/submission`
 - **Owner:** `/memberdata`, `/dbstatus`, `/activitybackfill` (while it is switched on)
-- **Coordinator:** `/spinwheel`, `/commandlog`, `/profile`, `/history`
+- **Coordinator:** `/spinwheel`, `/commandlog`, `/profile`, `/history`, `/bank`
 - **Logs:** `/logs`
 
 Owner also holds Templar, so it needs no separate override for the Templar commands. Logs is a separate role, outside Owner > Templar > Coordinator, so staff who should read the logs need the Logs role too. A renamed or new staff command needs its override added once. Admins always see every command.
@@ -851,11 +903,11 @@ Each feature's variables are listed in its section above. These are the base one
 
 ### Database
 
-`/donationhighscore`, `/pethighscore` and `/refreshboards` store their data in PostgreSQL (tested with `postgres:17-alpine`). The database also holds each member's clan history and a log of every command run, ready for more clan data later. For how the data is organised, and how to add to it, see [DATABASE.md](DATABASE.md).
+`/bank`, `/pethighscore` and `/refreshboards` store their data in PostgreSQL (tested with `postgres:17-alpine`). The database also holds each member's clan history and a log of every command run, ready for more clan data later. For how the data is organised, and how to add to it, see [DATABASE.md](DATABASE.md).
 
 | Variable | Description |
 |---|---|
-| `DATABASE_URL` | `postgres://<user>:<password>@<host>:5432/<database>`. In Docker Compose the host is the database service's name, e.g. `postgres://tanglebot:<password>@tanglebot-db:5432/tanglebot`. Required for `/donationhighscore`, `/pethighscore` and `/refreshboards`. |
+| `DATABASE_URL` | `postgres://<user>:<password>@<host>:5432/<database>`. In Docker Compose the host is the database service's name, e.g. `postgres://tanglebot:<password>@tanglebot-db:5432/tanglebot`. Required for `/bank`, `/pethighscore` and `/refreshboards`. |
 | `LOG_RETENTION_DAYS` | Optional. Days of log files to keep in `data/logs/`, including today (default 14, `0` keeps everything, `-1` turns the log files off). |
 | `COMMAND_LOG_RETENTION_DAYS` | Optional. Days of command log to keep (default 365, `0` keeps everything). |
 | `MEMBER_SYNC_INTERVAL_MINUTES` | Optional. Minutes between automatic Wise Old Man syncs (default 60, `0` for manual only). Needs `WOM_GROUP_ID`. |
@@ -890,7 +942,7 @@ Every slash command run is recorded: who ran it (their Discord ID and their name
 | `status` | Meaning |
 |---|---|
 | `ok` | The command ran. |
-| `error` | The command threw an error, isn't loaded, or reported an error itself (`/donationhighscore`, `/pethighscore`, `/commandlog` and `/dbstatus` do). |
+| `error` | The command threw an error, isn't loaded, or reported an error itself (`/bank`, `/pethighscore`, `/commandlog` and `/dbstatus` do). For `/bank`, a save that fails when **Confirm** is pressed is its own row, `bank <subcommand> confirm`. |
 | `denied` | The person didn't have the role for it. Recorded for every staff command that checks a role. |
 
 A command that catches its own error and replies normally is recorded as `ok`.
@@ -915,7 +967,7 @@ select created_at, discord_name, discord_id, command, status, error from command
 <details>
 <summary><strong>Backups (example)</strong></summary>
 
-Back up the database regularly; it holds the only copy of the high scores, member history and command log. If you already have a backup job, keep using it. This is an example for the host that runs Docker, using the `tanglebot-db` container:
+Back up the database regularly; it holds the only copy of the high scores, the clan bank (with its proof images), member history and command log. If you already have a backup job, keep using it. This is an example for the host that runs Docker, using the `tanglebot-db` container:
 
 ```bash
 #!/bin/sh
@@ -927,6 +979,8 @@ find /backups -name 'tanglebot-*.dump' -mtime +14 -delete
 ```
 
 Run it nightly from cron (`crontab -e`): `15 3 * * * /usr/local/bin/backup-tanglebot.sh`. `docker exec` runs inside the container, so no password is needed. Copy the dumps off the host as well.
+
+`/bank` proof images are stored in the database (`transaction_proofs`), so they are in every dump and the dumps grow with them. A screenshot is usually 0.2–2 MB, so hundreds of them add a few hundred MB. To see how much they take: `select pg_size_pretty(sum(size_bytes)) from transaction_proofs;`
 
 **Test a restore** into a scratch database, so you know the backups work, without touching the live one:
 
@@ -946,7 +1000,7 @@ To restore over the live database, stop the bot first, then use `pg_restore --cl
 
 While the bot runs, it checks the database every `DB_HEALTH_CHECK_SECONDS` (default 60) with `select 1`. A check that gets no answer within 5 seconds counts as failed. `/dbstatus` shows the latest result.
 
-- **Down alert:** after `DB_HEALTH_FAILURES_BEFORE_ALERT` failed checks in a row (default 3, so about 3 minutes; a quick database restart sends nothing), a red "Database unreachable" embed goes to `ADMIN_LOG_CHANNEL_ID`, pinging `OWNER_ROLE_ID` if set. It gives the error in plain words (refused, host not found, timed out, login failed, database missing, too many connections, shutting down), when it started, the host and database (never the password), and what doesn't work until it is back: `/donationhighscore`, `/pethighscore`, `/refreshboards`, `/history`, `/profile`, `/commandlog`, `/memberdata`, the automatic WOM sync and the command log.
+- **Down alert:** after `DB_HEALTH_FAILURES_BEFORE_ALERT` failed checks in a row (default 3, so about 3 minutes; a quick database restart sends nothing), a red "Database unreachable" embed goes to `ADMIN_LOG_CHANNEL_ID`, pinging `OWNER_ROLE_ID` if set. It gives the error in plain words (refused, host not found, timed out, login failed, database missing, too many connections, shutting down), when it started, the host and database (never the password), and what doesn't work until it is back: `/bank`, `/pethighscore`, `/refreshboards`, `/history`, `/profile`, `/commandlog`, `/memberdata`, the automatic WOM sync and the command log.
 - **Reminders:** while it stays down, one "Database still unreachable" reminder every `DB_HEALTH_REMINDER_MINUTES` (default 60, `0` for none).
 - **Recovery:** on the first good check after an alert, a green "Database reachable again" embed with how long it was down. If it recovers before the alert, nothing is sent.
 - **Sooner checks:** when a command fails with a connection error, or the pool reports a lost connection, the bot checks straight away (at most once every 10 seconds) instead of waiting for the next check. The alert still needs the failures in a row.
@@ -994,7 +1048,7 @@ select a.rsn, e.old_value, e.new_value, e.occurred_at from member_events e join 
 
 Some of the bot's small state lives in files in `Tanglebot/data/state/`. With `DATABASE_URL` set, these files are also kept in the `bot_state` table (the key is the file name, the value is its JSON), so a lost or wiped `data/` folder doesn't lose them:
 
-- the leaderboard message IDs (`pethighscores_message.json`, `donationhighscores_message.json`), the `/stalemembers` and `/quietmembers` list message IDs, activity tracking and backfill progress (`member-activity.json`), the LFG start post ID, the open LFG groups (`lfg-groups.json`), the scheduled weekly announcements (`weeklyannounce.json`), the honeypot test mode, the intake URL override and the last accepted submission.
+- the leaderboard message IDs (`pethighscores_message.json`, `donationhighscores_message.json`), the check book summary message ID (`checkbook.json`), the `/stalemembers` and `/quietmembers` list message IDs, activity tracking and backfill progress (`member-activity.json`), the LFG start post ID, the open LFG groups (`lfg-groups.json`), the scheduled weekly announcements (`weeklyannounce.json`), the honeypot test mode, the intake URL override and the last accepted submission.
 
 How it works: at startup the bot loads the table. A file that has no row yet is copied into it, and a row whose file is missing is written back to disk (the log says how many). While running, every change is written to the file as before and to the table. The files stay current, so removing `DATABASE_URL` works without any step, and without `DATABASE_URL` nothing changes at all. If the table can't be read at startup, the bot logs it and uses the files.
 

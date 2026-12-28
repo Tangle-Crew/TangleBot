@@ -11,7 +11,7 @@ const { ALERT_COLOR, SUCCESS_COLOR } = require('./embedColor');
 const CHECK_TIMEOUT_MS = 5000;
 const CHECK_NOW_MIN_GAP_MS = 10_000;
 const HEALTH_FILE = 'health.json';
-const AFFECTED = '/donationhighscore, /pethighscore, /refreshboards, /history, /profile, /commandlog, /memberdata and the automatic WOM sync, and the command log';
+const AFFECTED = '/bank, /pethighscore, /refreshboards, /history, /profile, /commandlog, /memberdata and the automatic WOM sync, and the command log';
 
 // Plain words for each known error code.
 const CODE_TEXT = {

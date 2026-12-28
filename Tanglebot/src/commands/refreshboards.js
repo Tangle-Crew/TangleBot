@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { refreshLeaderboard: refreshPetLeaderboard } = require('./pethighscore');
-const { refreshLeaderboard: refreshDonationLeaderboard } = require('./donationhighscore');
+const { refreshLeaderboard: refreshDonationLeaderboard } = require('../utils/donationBoard');
 const { refuseWithoutRole } = require('../utils/roleCheck');
 
 const TEMPLAR_ROLE_ID = process.env.TEMPLAR_ROLE_ID;

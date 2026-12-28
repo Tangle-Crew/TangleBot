@@ -22,7 +22,7 @@ const {
 const { ensureLfgStartPost } = require('../utils/lfgStartPage');
 const { ensureAdminCommandsPost } = require('../utils/adminCommandsPost');
 const { refreshLeaderboard: refreshPetLeaderboard } = require('../commands/pethighscore');
-const { refreshLeaderboard: refreshDonationLeaderboard } = require('../commands/donationhighscore');
+const { refreshLeaderboard: refreshDonationLeaderboard } = require('../utils/donationBoard');
 const { handleStaleMembersButton, handleStaleMembersSelect, start: startStaleMembers } = require('../commands/stalemembers');
 const { handleSuggestButton, handleSuggestModalSubmit } = require('../utils/lfgSuggestion');
 const { logCommand, startCommandLogPrune } = require('../utils/commandLog');
@@ -33,6 +33,7 @@ const { startCompEndingReminder } = require('../utils/compEndingReminder');
 const { registerMemberActivity, startTracking, recordCommand } = require('../utils/memberActivity');
 const { handleQuietMembersButton } = require('../commands/quietmembers');
 const { handleActivityBackfillButton } = require('../commands/activitybackfill');
+const { handleBankButton, startCheckbook } = require('../commands/bank');
 const { handleWeeklyAnnounceButton, handleWeeklyAnnounceSelect, handleWeeklyAnnounceModal } = require('../commands/weeklyannounce');
 const { restoreWeeklyAnnouncements, stopWeeklyAnnouncements } = require('../utils/weeklyAnnounceSchedule');
 
@@ -50,6 +51,7 @@ const BUTTON_ROUTES = [
   { prefix: 'weeklyannounce:', handler: handleWeeklyAnnounceButton, errorLabel: '[WeeklyAnnounce] Button interaction error:', errorReply: 'Something went wrong updating that weekly announcement.' },
   { prefix: 'quietmembers:', handler: handleQuietMembersButton, errorLabel: '[QuietMembers] Button interaction error:', errorReply: 'Something went wrong with that quiet members list.' },
   { prefix: 'activitybackfill:', handler: handleActivityBackfillButton, errorLabel: '[Backfill] Button interaction error:', errorReply: 'Something went wrong with that channel list.' },
+  { prefix: 'bank:', handler: handleBankButton, errorLabel: '[Bank] Button interaction error:', errorReply: 'Something went wrong with that bank entry.' },
 ];
 const SELECT_ROUTES = [
   { prefix: 'lfgmanage:', handler: handleLfgManageSelect, errorLabel: '[LFG] Manage select interaction error:', errorReply: 'Something went wrong updating that group.' },
@@ -152,8 +154,11 @@ function loadEvents(client) {
     try {
       await refreshDonationLeaderboard(client);
     } catch (err) {
-      console.error('[DonationHighscore] Failed to refresh donation leaderboard on startup:', err);
+      console.error('[Bank] Failed to refresh donation leaderboard on startup:', err);
     }
+
+    // Never throws; does nothing without CHECKBOOK_CHANNEL_ID.
+    if (client.commands.has('bank')) await startCheckbook(client);
 
     if (process.env.CLAN_ID) {
       try {

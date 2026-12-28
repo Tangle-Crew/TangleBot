@@ -38,6 +38,7 @@ function run(cmd, { roles = [], values = {}, subcommand = 'add' } = {}) {
     member: member(...roles),
     options: {
       getSubcommand: () => subcommand,
+      getSubcommandGroup: () => null,
       getUser: name => values[name] ?? null,
       getString: name => values[name] ?? null,
       getInteger: name => values[name] ?? null,
@@ -130,7 +131,7 @@ test('queryLog filters by user, command prefix and status, newest first, with a 
 
 // Every staff command that refuses a person for lacking a role flags it for the command log.
 const DENIAL_CASES = [
-  ['donationhighscore', {}], ['pethighscore', {}], ['pethighscore', { subcommand: 'new' }], ['refreshboards', {}],
+  ['bank', { subcommand: 'balance' }], ['bank', { subcommand: 'void' }], ['pethighscore', {}], ['pethighscore', { subcommand: 'new' }], ['refreshboards', {}],
   ['dbstatus', {}], ['spinwheel', {}], ['honeypot', {}],
   ['stalemembers', { values: { time: 6, minxp: '250k' } }], ['weeklycomp', {}],
   ['weeklyannounce', { subcommand: 'setup' }],

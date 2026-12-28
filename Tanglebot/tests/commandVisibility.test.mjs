@@ -10,7 +10,7 @@ require.cache[canvasPath] = { id: canvasPath, filename: canvasPath, loaded: true
 const load = name => require(`../src/commands/${name}.js`);
 
 const STAFF = [
-  'donationhighscore', 'pethighscore', 'refreshboards', 'dbstatus', 'commandlog', 'memberdata', 'profile', 'history', 'stalemembers',
+  'bank', 'pethighscore', 'refreshboards', 'dbstatus', 'commandlog', 'memberdata', 'profile', 'history', 'stalemembers',
   'weeklyannounce', 'weeklycomp', 'honeypot', 'spinwheel', 'submission', 'quietmembers', 'activitybackfill', 'logs',
 ];
 const PUBLIC = ['lfg-post', 'lfg-roles', 'link', 'linkalt', 'weeklycompstats'];

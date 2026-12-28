@@ -2,7 +2,7 @@ const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const memberSync = require('../utils/memberSync');
 const milestones = require('../utils/milestones');
 const competitionSync = require('../utils/competitionSync');
-const donationHighscore = require('./donationhighscore');
+const donationBoard = require('../utils/donationBoard');
 const petHighscore = require('./pethighscore');
 const { codeBlock } = require('../utils/discordText');
 const { refuseWithoutRole } = require('../utils/roleCheck');
@@ -93,7 +93,7 @@ const SUBCOMMANDS = {
   async milestones(interaction) {
     const apply = Boolean(interaction.options.getBoolean('confirm'));
     const result = await milestones.backfillMilestones({
-      tiers: donationHighscore.DONATION_TIERS,
+      tiers: donationBoard.DONATION_TIERS,
       masterThreshold: petHighscore.PET_MASTER_THRESHOLD,
       apply,
     });

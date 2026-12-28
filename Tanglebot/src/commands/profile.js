@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const profile = require('../utils/profile');
 const { hasAnyRole } = require('../utils/common');
-const donationHighscore = require('./donationhighscore');
+const donationBoard = require('../utils/donationBoard');
 const petHighscore = require('./pethighscore');
 const { refuseWithoutRole } = require('../utils/roleCheck');
 
@@ -55,7 +55,7 @@ module.exports = {
         const data = await profile.getMemberProfile(user.id);
         if (!data) return interaction.editReply(`Nothing is stored about <@${user.id}> yet.`);
         const embed = profile.memberEmbed(data, {
-          tiers: donationHighscore.DONATION_TIERS,
+          tiers: donationBoard.DONATION_TIERS,
           masterThreshold: petHighscore.PET_MASTER_THRESHOLD,
         });
         return interaction.editReply({ embeds: [embed] });
